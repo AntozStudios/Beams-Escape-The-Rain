@@ -46,10 +46,10 @@ func build_meadows(level: int, middle: float, span: float) -> void:
 			tree.rotation.y = float(posmod(group*3+level,8))*PI/4.0
 			tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			add_child(tree)
-	var spacing := 0.23
 	var meadow_start := 1.65
 	var meadow_width := 34.0
 	var field_span := maxf(span,42.0)
+	var spacing := 0.23
 	var columns := ceili(meadow_width/spacing)
 	var rows := ceili(field_span/spacing)
 	for side: int in [-1,1]:
