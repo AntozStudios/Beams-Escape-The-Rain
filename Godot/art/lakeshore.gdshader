@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded;
+render_mode unshaded, cull_disabled;
 
 uniform vec4 deep : source_color = vec4(0.16, 0.48, 0.72, 1.0);
 uniform vec4 lagoon : source_color = vec4(0.18, 0.64, 0.79, 1.0);
@@ -14,9 +14,12 @@ uniform vec4 foam : source_color = vec4(0.91, 0.98, 0.99, 1.0);
 uniform vec2 islet_center;
 uniform float phase = 0.0;
 varying vec2 lake;
+varying float ground_y;
 
 void vertex() {
-	lake = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	lake = world.xz;
+	ground_y = world.y;
 }
 
 // One short, soft brushstroke in selected cells, with staggered timing.
@@ -75,5 +78,12 @@ void fragment() {
 		* smoothstep(-0.4,0.8,inlet);
 	water = mix(water,foam.rgb, max(max(lip*0.82,ring*0.64), glints(lake)*0.48));
 	vec3 beach = beach_color(-depth,lake,max(fwidth(lake.x),fwidth(lake.y)));
+	vec3 terrain_point = vec3(lake.x,ground_y,lake.y);
+	vec3 ground_normal = normalize(cross(dFdx(terrain_point),dFdy(terrain_point)));
+	if (ground_normal.y < 0.0) {
+		ground_normal = -ground_normal;
+	}
+	float hill_light = 0.68+0.32*max(dot(ground_normal,normalize(vec3(-0.38,0.84,0.39))),0.0);
+	beach *= mix(1.0,hill_light,smoothstep(1.2,2.0,-depth));
 	ALBEDO = mix(beach, water, smoothstep(-edge, edge, depth));
 }
