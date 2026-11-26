@@ -170,10 +170,12 @@ func terrain_height_formula(world_x: float, world_z: float, phase: float) -> flo
 	var inland := maxf(shore_left-world_x,world_x-shore_right)
 	var blend := clampf((inland-1.2)/2.0,0.0,1.0)
 	var hills := blend*blend*(3.0-2.0*blend)
-	var broad := (terrain_noise(world_x,world_z,0.105,Vector2(11.7+phase*0.12,23.1-phase*0.08))-0.5)*1.6
-	var medium := (terrain_noise(world_x,world_z,0.25,Vector2(37.2,8.4))-0.5)*0.5
-	var fine := (terrain_noise(world_x,world_z,0.60,Vector2(7.0,71.0))-0.5)*0.18
-	return (broad+medium+fine)*hills
+	var macro := terrain_noise(world_x,world_z,0.055,Vector2(11.7+phase*0.12,23.1-phase*0.08))
+	var ridge := 1.0-absf(macro*2.0-1.0)
+	var massif := (pow(ridge,1.7)-0.30)*5.6
+	var shoulder := (terrain_noise(world_x,world_z,0.13,Vector2(37.2,8.4))-0.5)*0.95
+	var detail := (terrain_noise(world_x,world_z,0.32,Vector2(7.0,71.0))-0.5)*0.28
+	return (massif+shoulder+detail)*hills
 
 func terrain_noise(world_x: float, world_z: float, frequency: float, offset: Vector2) -> float:
 	var sample := Vector2(world_x,world_z)*frequency+offset
