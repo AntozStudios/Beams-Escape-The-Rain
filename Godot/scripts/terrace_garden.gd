@@ -49,7 +49,7 @@ func build_meadows(level: int, middle: float, span: float) -> void:
 	var meadow_start := 1.65
 	var meadow_width := 34.0
 	var field_span := maxf(span,42.0)
-	var spacing := 0.23
+	var spacing := 0.18
 	var columns := ceili(meadow_width/spacing)
 	var rows := ceili(field_span/spacing)
 	for side: int in [-1,1]:
