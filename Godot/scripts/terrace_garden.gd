@@ -44,10 +44,10 @@ func build_meadows(level: int, middle: float, span: float) -> void:
 			tree.rotation.y = float(posmod(group*3+level,8))*PI/4.0
 			tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			add_child(tree)
-	var meadow_start := 1.65
-	var meadow_width := 34.0
-	var field_span := maxf(span,42.0)
-	var spacing := 0.18
+	var meadow_start := 0.75
+	var meadow_width := 35.0
+	var field_span := maxf(span,90.0)
+	var spacing := 0.16
 	var columns := ceili(meadow_width/spacing)
 	var rows := ceili(field_span/spacing)
 	for side: int in [-1,1]:
@@ -97,6 +97,7 @@ func plant_batch(asset: Mesh, transforms: Array[Transform3D], paint: Material = 
 	var plants := MultiMeshInstance3D.new()
 	plants.multimesh = batch
 	plants.material_override = paint
+	plants.custom_aabb = AABB(Vector3(-51,-12,-51),Vector3(102,40,102))
 	plants.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plants)
 
