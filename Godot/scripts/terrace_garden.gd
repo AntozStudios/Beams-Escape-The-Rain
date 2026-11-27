@@ -1,11 +1,6 @@
 extends Node3D
 
-const TERRACE := preload("res://art/models/terrace.obj")
-const PAVILION := preload("res://art/models/pavilion.obj")
-const BLOSSOM := preload("res://art/models/tree_blossom.obj")
-const SAGE := preload("res://art/models/tree_sage.obj")
-const ROCK := preload("res://art/models/meadow_rock.obj")
-const RUIN := preload("res://art/models/coastal_ruin.obj")
+const Kit := preload("res://scripts/level_kit.gd")
 const SHORE_GRID := 128
 var terrain_heights := PackedFloat32Array()
 var terrain_middle := 0.0
@@ -14,7 +9,7 @@ func build(plan, level: int, earth: bool) -> void:
 	var middle := 3.5 - float(plan.centers.size()-1)*0.5
 	position = Vector3(0,-5.35,middle)
 	var islet := Vector3(7.0,0.24,-2.0)
-	var lake := place(create_shore_mesh(middle,float(level)*0.57),Vector3.ZERO,Vector3(100,1,100))
+	var lake := place_mesh(create_shore_mesh(middle,float(level)*0.57),Vector3.ZERO,Vector3(100,1,100))
 	var wash := ShaderMaterial.new()
 	wash.shader = preload("res://art/lakeshore.gdshader")
 	wash.set_shader_parameter("phase",float(level)*0.57)
@@ -23,10 +18,10 @@ func build(plan, level: int, earth: bool) -> void:
 	build_meadows(level,middle,plan.centers.size()+20.0)
 	lake.material_override = wash
 	lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	place(TERRACE,islet,Vector3(2.8,0.35,0.84))
-	place(BLOSSOM if earth else PAVILION,islet,Vector3.ONE)
+	Kit.place_on_surface(self,Kit.Piece.TERRACE,islet,Vector3(2.8,0.35,0.84))
+	place(Kit.Piece.TREE_BLOSSOM if earth else Kit.Piece.PAVILION,islet,Vector3.ONE)
 	# Offset the flooded gateway along the coast from the existing island.
-	var ruin := place(RUIN,Vector3(6.5,0.0,plan.centers.size()*0.36),Vector3.ONE)
+	var ruin := place(Kit.Piece.RUIN,Vector3(6.5,0.0,plan.centers.size()*0.36),Vector3.ONE)
 	ruin.rotation.y = deg_to_rad(-18 if level % 2 else 12)
 
 func build_meadows(level: int, middle: float, span: float) -> void:
@@ -40,7 +35,7 @@ func build_meadows(level: int, middle: float, span: float) -> void:
 		for group in 4:
 			var z := middle + (float(group)+0.5)*span/4.0 + sin(float(group)*2.1+float(side))*0.65
 			var bank := -8.8+2.7*sin(z*0.21+phase)+0.9*cos(z*0.46) if side < 0 else 10.8+3.4*cos(z*0.16-phase)
-			var tree_mesh: Mesh = BLOSSOM if posmod(group+level+side,3) == 0 else SAGE
+			var tree_mesh: Mesh = Kit.mesh(Kit.Piece.TREE_BLOSSOM if posmod(group+level+side,3) == 0 else Kit.Piece.TREE_SAGE)
 			var tree := MeshInstance3D.new()
 			tree.mesh = tree_mesh
 			var tree_x := bank+side*(3.0+0.35*posmod(group,2))
@@ -86,9 +81,9 @@ func build_meadows(level: int, middle: float, span: float) -> void:
 				rocks.append(Transform3D(rock_basis,Vector3(rock_x,terrain_height_at(rock_x,along,phase)+rock_size.y*0.30+0.01,along-middle)))
 	var wind := ShaderMaterial.new()
 	wind.shader = preload("res://art/meadow_grass.gdshader")
-	plant_batch(preload("res://art/models/coastal_grass.obj"),transforms,wind)
-	plant_batch(preload("res://art/models/coastal_daisy.obj"),flowers)
-	plant_batch(ROCK,rocks)
+	plant_batch(Kit.mesh(Kit.Piece.GRASS),transforms,wind)
+	plant_batch(Kit.mesh(Kit.Piece.DAISY),flowers)
+	plant_batch(Kit.mesh(Kit.Piece.MEADOW_ROCK),rocks)
 
 func plant_batch(asset: Mesh, transforms: Array[Transform3D], paint: Material = null) -> void:
 	if transforms.is_empty():
@@ -105,7 +100,10 @@ func plant_batch(asset: Mesh, transforms: Array[Transform3D], paint: Material = 
 	plants.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plants)
 
-func place(asset: Mesh, origin: Vector3, size: Vector3) -> MeshInstance3D:
+func place(piece: int, origin: Vector3, size: Vector3) -> MeshInstance3D:
+	return place_mesh(Kit.mesh(piece),origin,size)
+
+func place_mesh(asset: Mesh, origin: Vector3, size: Vector3) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.mesh = asset
 	instance.position = origin

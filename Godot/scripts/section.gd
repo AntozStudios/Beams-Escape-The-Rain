@@ -8,6 +8,7 @@ signal star_collected(star: Node3D)
 const SPAWN_HEIGHT := 25.0
 const GROUND := -4.0
 const Maps := preload("res://scripts/maps.gd")
+const Kit := preload("res://scripts/level_kit.gd")
 const Pickup := preload("res://scripts/pickup.gd")
 const SidePuzzle := preload("res://scripts/side_puzzle.gd")
 var puzzle := SidePuzzle.new()
@@ -92,15 +93,9 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 		var center := plan.center_at(row)
 		if row == plan.lift_row:
 			var dock := Vector3(center.x,surface_y(center),3.5-row)
-			lift_deck = MeshInstance3D.new()
-			lift_deck.mesh = preload("res://art/models/lift.obj")
-			base.add_child(lift_deck)
-			lift_deck.position = dock
+			lift_deck = Kit.place(base,Kit.Piece.LIFT,dock)
 			box(base,dock-Vector3.UP*2.1,Vector3(0.32,3,0.32),Color("#ad98ad"))
-			lift_piston = MeshInstance3D.new()
-			lift_piston.mesh = preload("res://art/models/lift_piston.obj")
-			base.add_child(lift_piston)
-			lift_piston.position = dock-Vector3.UP*0.64
+			lift_piston = Kit.place(base,Kit.Piece.LIFT_PISTON,dock-Vector3.UP*0.64)
 			set_lift_height(dock.y)
 			continue
 		for x in range(center.x-1,center.x+2):
@@ -186,14 +181,8 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 
 func build_pallet() -> void:
 	var floor_y := GROUND + elevation(pallet_cell)
-	var rails := MeshInstance3D.new()
-	rails.mesh = preload("res://art/models/rails.obj")
-	add_child(rails)
-	rails.position = Vector3(0,floor_y,2.0)
-	pallet = MeshInstance3D.new()
-	pallet.mesh = preload("res://art/models/pallet.obj")
-	add_child(pallet)
-	pallet.position = Vector3(pallet_cell.x,floor_y,3.5-pallet_cell.y)
+	Kit.place(self,Kit.Piece.RAILS,Vector3(0,floor_y,2.0))
+	pallet = Kit.place(self,Kit.Piece.PALLET,Vector3(pallet_cell.x,floor_y,3.5-pallet_cell.y))
 
 func push_pallet(from: Vector2i, next: Vector2i, duration: float) -> bool:
 	if pallet == null or next != pallet_cell or pallet_cell == Maps.PALLET_STOP:

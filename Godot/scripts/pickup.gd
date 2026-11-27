@@ -3,9 +3,7 @@ extends Node3D
 signal collected(pickup: Node3D)
 
 enum Kind { HEART, STAR }
-
-const HEART_MESH := preload("res://art/models/heart.obj")
-const STAR_MESH := preload("res://art/models/star.obj")
+const Kit := preload("res://scripts/level_kit.gd")
 
 var kind: int
 var player: MeshInstance3D
@@ -17,7 +15,7 @@ func configure(pickup_kind: int, target: MeshInstance3D) -> void:
 	player = target
 	set_meta("kind",kind)
 	var model := MeshInstance3D.new()
-	model.mesh = HEART_MESH if kind == Kind.HEART else STAR_MESH
+	model.mesh = Kit.mesh(Kit.Piece.HEART if kind == Kind.HEART else Kit.Piece.STAR)
 	add_child(model)
 
 func place(world_position: Vector3) -> void:
