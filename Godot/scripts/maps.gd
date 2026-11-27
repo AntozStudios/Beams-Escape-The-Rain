@@ -14,7 +14,6 @@ const TEST_HEIGHTS := [0,0,0,0,1,1,1,1,2,2,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 # Each row is one terrace. Adjacent centres differ by at most one tile,
 # leaving a shared crossing between their three-tile-wide platforms.
 const PALLET_START := Vector2i(0,1)
-const PALLET_STOP := Vector2i(0,2)
 var has_pallet := false
 var lift_row := -1
 var centers := PackedInt32Array()
@@ -40,7 +39,7 @@ func generate(_world: int, number: int) -> bool:
 	lift_row = 7
 	has_pallet = true
 	fan_launches = [
-		{"cell":Vector2i(0,2),"target":Vector2i(0,4),"direction":VentBlock.Direction.UP,"normal":Vector3.UP},
+		{"cell":Vector2i(1,3),"target":Vector2i(1,5),"direction":VentBlock.Direction.UP,"normal":Vector3.UP},
 		{"cell":Vector2i(0,9),"target":Vector2i(0,11),"direction":VentBlock.Direction.DOWN,"normal":Vector3.DOWN},
 		{"cell":Vector2i(0,15),"target":Vector2i(1,15),"direction":VentBlock.Direction.RIGHT,"normal":Vector3.RIGHT},
 		{"cell":Vector2i(0,21),"target":Vector2i(-1,21),"direction":VentBlock.Direction.LEFT,"normal":Vector3.LEFT},

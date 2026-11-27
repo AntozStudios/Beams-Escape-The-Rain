@@ -22,6 +22,7 @@ var lift_deck: MeshInstance3D
 var lift_piston: MeshInstance3D
 var pallet: MeshInstance3D
 var pallet_cell := Maps.PALLET_START
+var pallet_motion: Tween
 var lift_high := false
 var ride: Tween
 var mirrored: bool
@@ -228,17 +229,32 @@ func vent_at(cell: Vector2i) -> Vent:
 	return vents.get(cell) as Vent
 
 func build_pallet() -> void:
+	pallet_cell = Maps.PALLET_START
 	var floor_y := GROUND + elevation(pallet_cell)
-	Kit.place(self,Kit.Piece.RAILS,Vector3(0,floor_y,2.0))
 	pallet = Kit.place(self,Kit.Piece.PALLET,Vector3(pallet_cell.x,floor_y,3.5-pallet_cell.y))
 
 func push_pallet(from: Vector2i, next: Vector2i, duration: float) -> bool:
-	if pallet == null or next != pallet_cell or pallet_cell == Maps.PALLET_STOP:
+	if pallet == null or next != pallet_cell:
 		return true
-	if from != Vector2i.ZERO:
+	if pallet_motion != null and pallet_motion.is_running():
 		return false
-	pallet_cell = Maps.PALLET_STOP
-	create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE).tween_property(pallet,"position:z",3.5-pallet_cell.y,duration)
+	var step := next-from
+	if absi(step.x)+absi(step.y) != 1:
+		return false
+	var destination := pallet_cell+step
+	if not plan.contains(destination) or destination == plan.center_at(plan.lift_row):
+		return true
+	if puzzle.is_branch(destination) or destination == checkpoint_cell or destination in seals or vents.has(destination):
+		return true
+	# The pallet can slide over a flat terrace, but it cannot climb or descend
+	# onto another terrain band. If blocked, the player steps onto it instead.
+	if plan.heights[destination.y] != plan.heights[pallet_cell.y]:
+		return true
+	pallet_cell = destination
+	var floor_y := GROUND+elevation(destination)
+	var destination_position := Vector3(destination.x,floor_y,3.5-destination.y)
+	pallet_motion = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pallet_motion.tween_property(pallet,"position",destination_position,duration)
 	return true
 
 func ride_lift(cell: Vector2i) -> void:

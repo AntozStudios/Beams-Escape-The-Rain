@@ -82,7 +82,15 @@ func build_meadows(level: int, middle: float, span: float) -> void:
 	var wind := ShaderMaterial.new()
 	wind.shader = preload("res://art/meadow_grass.gdshader")
 	plant_batch(Kit.mesh(Kit.Piece.GRASS),transforms,wind)
-	plant_batch(Kit.mesh(Kit.Piece.DAISY),flowers)
+	var flower_mesh := Kit.mesh(Kit.Piece.DAISY).duplicate() as ArrayMesh
+	var flower_wind_shader: Shader = preload("res://art/meadow_flower_wind.gdshader")
+	for surface in flower_mesh.get_surface_count():
+		var original := flower_mesh.surface_get_material(surface) as BaseMaterial3D
+		var flower_material := ShaderMaterial.new()
+		flower_material.shader = flower_wind_shader
+		flower_material.set_shader_parameter("tint",original.albedo_color if original else Color.WHITE)
+		flower_mesh.surface_set_material(surface,flower_material)
+	plant_batch(flower_mesh,flowers)
 	plant_batch(Kit.mesh(Kit.Piece.MEADOW_ROCK),rocks)
 
 func plant_batch(asset: Mesh, transforms: Array[Transform3D], paint: Material = null) -> void:
