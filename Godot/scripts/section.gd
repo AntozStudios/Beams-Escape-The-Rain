@@ -70,7 +70,8 @@ func terrain_at(cell: Vector2i) -> int:
 
 func build(index: int, actor: MeshInstance3D, world: int) -> void:
 	player = actor
-	plan.generate(world,index)
+	if not plan.generate(world,index):
+		return
 	length = plan.centers.size()
 	mirrored = index%2 == 1
 	rng.reset(index)

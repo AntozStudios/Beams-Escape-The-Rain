@@ -16,7 +16,7 @@ var environment := Environment.new()
 var sky_wash := ShaderMaterial.new()
 var sections: Array[Section] = []
 var map_id := Maps.CLASSIC
-var campaign_level := 1
+var campaign_level := 0
 var stars_collected := 0
 var level_complete := false
 var sunlight := DirectionalLight3D.new()
@@ -76,15 +76,20 @@ func _ready() -> void:
 	camera.size = 16
 	create_stars()
 	map_id = clampi(int(profile.value("map",Maps.CLASSIC)),0,Maps.NAMES.size()-1)
-	campaign_level = clampi(int(profile.value("current_level_%d" % map_id,1)),1,Maps.MAX_LEVELS)
-	level = campaign_level-1
+	campaign_level = 0
+	level = 0
 	add_child(sunlight)
 	sunlight.rotation_degrees = Vector3(-55,-30,0)
 	sunlight.light_energy = 0.85
 	sunlight.light_color = Color("#ffead1")
-	add_section()
-	player.position.y = sections.back().surface_y(cell) + 0.5
-	update_descent_view()
+	if Maps.MAX_LEVELS > 0:
+		campaign_level = clampi(int(profile.value("current_level_%d" % map_id,1)),1,Maps.MAX_LEVELS)
+		level = campaign_level-1
+		add_section()
+		player.position.y = sections.back().surface_y(cell)+0.5
+		update_descent_view()
+	else:
+		player.hide()
 	music = play("Harmony in Space",float(profile.value("Music",0.025)),true)
 	ambience = play("rain1",0.18,true)
 	apply_settings()
@@ -137,8 +142,8 @@ func apply_settings() -> void:
 	ui.set_vignette(float(profile.value("Vignette",0.5)))
 
 func add_section() -> void:
-
-
+	if Maps.MAX_LEVELS == 0:
+		return
 	var section := Section.new()
 	add_child(section)
 	section.build(campaign_level,player,map_id)
@@ -152,6 +157,11 @@ func select_map(id: int) -> void:
 		return
 	map_id = id
 	profile.save("map",id)
+	if Maps.MAX_LEVELS == 0:
+		campaign_level = 0
+		level = 0
+		reset_level()
+		return
 	campaign_level = clampi(int(profile.value("current_level_%d" % map_id,1)),1,Maps.MAX_LEVELS)
 	profile.save("current_level_%d" % map_id,campaign_level)
 	level = campaign_level-1
@@ -159,7 +169,7 @@ func select_map(id: int) -> void:
 	
 
 func start_level(selected_level: int) -> void:
-	if selected_level < 1 or selected_level > Maps.MAX_LEVELS:
+	if Maps.MAX_LEVELS == 0 or selected_level < 1 or selected_level > Maps.MAX_LEVELS:
 		return
 	var unlocked := clampi(maxi(int(profile.value("unlocked_%d" % map_id,Maps.INITIAL_UNLOCKED_LEVELS)),Maps.INITIAL_UNLOCKED_LEVELS),1,Maps.MAX_LEVELS)
 	if selected_level > unlocked:
@@ -189,10 +199,15 @@ func reset_level() -> void:
 	roll_elapsed = ROLL_TIME
 	move_time = ROLL_TIME
 	player.transform = Transform3D(Basis.IDENTITY,START)
-	player.show()
-	add_section()
-	player.position.y = sections.back().surface_y(cell)+0.5
-	update_descent_view()
+	if Maps.MAX_LEVELS > 0:
+		player.show()
+		add_section()
+		player.position.y = sections.back().surface_y(cell)+0.5
+		update_descent_view()
+	else:
+		campaign_level = 0
+		level = 0
+		player.hide()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not armed or dead or ui.modal_visible():
@@ -311,6 +326,8 @@ func _physics_process(delta: float) -> void:
 			die()
 
 func update_descent_view() -> void:
+	if sections.is_empty():
+		return
 	var section: Section = sections.back()
 	var ahead := cell + Vector2i.DOWN
 	if map_id == Maps.CLASSIC or cell.y < 0 or ahead.y >= section.length:
@@ -353,6 +370,8 @@ func _process(delta: float) -> void:
 		update_occluded_mountain_parts(delta+0.04)
 
 func update_occluded_mountain_parts(delta: float) -> void:
+	if sections.is_empty():
+		return
 	var forward := -camera.global_basis.z
 	for wall in sections.back().tiles:
 		var bounds: AABB = wall.global_transform * wall.mesh.get_aabb()

@@ -58,6 +58,9 @@ func setup(owner_game) -> void:
 	start.offset_top = -36
 	start.offset_bottom = 28
 	start.text = "▶   Spielen"
+	if game.Maps.MAX_LEVELS == 0:
+		start.text = "Level 0 | Baukasten"
+		start.disabled = true
 	start.flat = false
 	start.add_theme_font_size_override("font_size",28)
 	start.pressed.connect(func(): game.start_level(game.campaign_level))
@@ -137,16 +140,21 @@ func pad_move(direction: Vector2) -> void:
 		game.move(game.screen_step(direction,game.camera.global_basis))
 
 func refresh() -> void:
-	pad.visible = game.armed and not game.dead and not game.level_complete and bool(game.profile.value("Direction buttons",false))
+	var has_level: bool = not game.sections.is_empty()
+	pad.visible = has_level and game.armed and not game.dead and not game.level_complete and bool(game.profile.value("Direction buttons",false))
 	life.text = "♥ ".repeat(game.lives)
-	life.visible = game.armed and not game.dead and not game.level_complete
+	life.visible = has_level and game.armed and not game.dead and not game.level_complete
 	score.text = "Level %d" % game.campaign_level
-	score.visible = game.started and not game.dead and not game.level_complete
-	star_score.text = "\u2605 %d/3" % game.stars_collected
-	var section = game.sections.back()
-	if section.opened < section.seals.size():
-		star_score.text += "   ·   Siegel %d suchen" % (section.opened+1)
-	star_score.visible = game.armed and not game.dead and not game.level_complete
+	score.visible = has_level and game.started and not game.dead and not game.level_complete
+	if has_level:
+		star_score.text = "★ %d/3" % game.stars_collected
+		var section = game.sections.back()
+		if section.opened < section.seals.size():
+			star_score.text += "   ·   Siegel %d suchen" % (section.opened+1)
+		star_score.visible = game.armed and not game.dead and not game.level_complete
+	else:
+		star_score.text = "Noch keine Level angelegt"
+		star_score.visible = true
 	start.visible = not game.armed
 	map_button.visible = not game.armed
 	navigation.visible = not game.started
@@ -239,6 +247,9 @@ func maps() -> void:
 	panel("Maps")
 	for i in game.Maps.NAMES.size():
 		var title: String = game.Maps.NAMES[i]
+		if game.Maps.MAX_LEVELS == 0:
+			button(content,"%s · noch leer" % title,choose_map.bind(i))
+			continue
 		var unlocked := maxi(int(game.profile.value("unlocked_%d" % i,game.Maps.INITIAL_UNLOCKED_LEVELS)),game.Maps.INITIAL_UNLOCKED_LEVELS)
 		var difficulty := "%d/%d Level" % [mini(unlocked,game.Maps.MAX_LEVELS),game.Maps.MAX_LEVELS]
 		if i == game.map_id:
@@ -252,6 +263,10 @@ func choose_map(id: int) -> void:
 
 func levels() -> void:
 	panel(game.Maps.NAMES[game.map_id] + " Level")
+	if game.Maps.MAX_LEVELS == 0:
+		label(content,"Level 0: Der Baukasten ist bereit. Den ersten Level erstellen wir gemeinsam aus den OBJ-Modulen.",22)
+		button(content,"Maps",maps)
+		return
 	var unlocked := clampi(maxi(int(game.profile.value("unlocked_%d" % game.map_id,game.Maps.INITIAL_UNLOCKED_LEVELS)),game.Maps.INITIAL_UNLOCKED_LEVELS),1,game.Maps.MAX_LEVELS)
 	var grid := GridContainer.new()
 	grid.columns = 5
