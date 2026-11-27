@@ -11,6 +11,7 @@ const Maps := preload("res://scripts/maps.gd")
 const Kit := preload("res://scripts/level_kit.gd")
 const Pickup := preload("res://scripts/pickup.gd")
 const SidePuzzle := preload("res://scripts/side_puzzle.gd")
+const Vent := preload("res://scripts/vent.gd")
 var puzzle := SidePuzzle.new()
 var plan := Maps.new()
 var tiles: Array[MeshInstance3D] = []
@@ -39,6 +40,7 @@ var drops: Array[MeshInstance3D] = []
 var speeds := PackedFloat32Array()
 var velocities := PackedFloat32Array()
 var harmful := PackedByteArray()
+var vents: Dictionary = {}
 var waiting := 0
 var rng := preload("res://scripts/level_random.gd").new()
 
@@ -133,6 +135,9 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 			base.add_child(mark)
 			mark.position = Vector3(cell.x,surface_y(cell)+0.85,3.5-row)
 			seal_marks.append(mark)
+	if index == 1:
+		build_test_vents(base)
+		build_block_gallery(base)
 	for cell in rest_cells:
 		if cell != checkpoint_cell and cell.y != plan.lift_row:
 			var plate := box(base,Vector3(cell.x,surface_y(cell)+0.025,3.5-cell.y),Vector3(0.62,0.05,0.62),Color("#b5f3de"))
@@ -159,7 +164,7 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 			var roof_rain := puzzle.kind == SidePuzzle.Kind.SHELTER and Vector2i(x,row) == puzzle.cell(3)
 			if not roof_rain and (not plan.contains(Vector2i(x,row)) or Vector2i(x,row) in rest_cells or rng.next_word() % 8 != 0):
 				continue
-			var red := 1 if roof_rain else rng.next_word() % 2
+			var red := 1 if roof_rain else (0 if index == 1 else rng.next_word() % 2)
 
 			var drop := MeshInstance3D.new()
 			drop.mesh = rain_meshes[red]
@@ -179,6 +184,48 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 	if not seals.is_empty():
 		checkpoint.mesh.material.albedo_color = Color("#766689")
 	checkpoint.mesh.material.albedo_texture = preload("res://art/EndTop.png")
+
+func build_test_vents(base: Node3D) -> void:
+	for placement in plan.fan_launches:
+		var cell: Vector2i = placement["cell"]
+		var normal: Vector3 = placement["normal"]
+		var fan := Vent.new()
+		base.add_child(fan)
+		fan.configure(placement["direction"],placement["target"],normal)
+		var mount_point := Vector3(cell.x,surface_y(cell)+0.05,3.5-cell.y)
+		if normal.y < -0.9:
+			mount_point.y = surface_y(cell)+1.45
+		elif absi(roundi(normal.x)) == 1:
+			mount_point.x = cell.x-normal.x*0.565
+			mount_point.y = surface_y(cell)+0.5
+		fan.position = mount_point
+		vents[cell] = fan
+
+func build_block_gallery(base: Node3D) -> void:
+	var pieces: Array = Kit.CATALOG.keys()
+	pieces.sort()
+	var display_x := 2.35
+	for index in pieces.size():
+		var piece: int = pieces[index]
+		var z := 3.5-float(index)
+		Kit.place(base,Kit.Piece.STONE_WALKWAY,Vector3(display_x,GROUND,z),Vector3(0.82,0.7,0.82))
+		var bounds := Kit.authored_bounds(piece)
+		var scale_factor := minf(0.72/maxf(bounds.x,bounds.z),1.05/maxf(bounds.y,0.35))
+		scale_factor = clampf(scale_factor,0.16,1.35)
+		var origin_y := GROUND-Kit.origin_offset(piece)*scale_factor
+		Kit.place(base,piece,Vector3(display_x,origin_y,z),Vector3.ONE*scale_factor)
+		var title := Label3D.new()
+		title.text = Kit.Piece.keys()[piece].to_pascal_case()
+		title.font_size = 24
+		title.pixel_size = 0.004
+		title.outline_size = 5
+		title.outline_modulate = Color("#403952")
+		title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		base.add_child(title)
+		title.position = Vector3(display_x,GROUND+0.55,z)
+
+func vent_at(cell: Vector2i) -> Vent:
+	return vents.get(cell) as Vent
 
 func build_pallet() -> void:
 	var floor_y := GROUND + elevation(pallet_cell)

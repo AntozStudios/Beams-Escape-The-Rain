@@ -47,6 +47,7 @@ var ambience: AudioStreamPlayer
 var orbit := 0.0
 var target_orbit := 0.0
 var occlusion_timer := 0.0
+var vent_tween: Tween
 
 func _ready() -> void:
 	add_child(mobile)
@@ -183,6 +184,9 @@ func start_level(selected_level: int) -> void:
 	ui.refresh()
 
 func reset_level() -> void:
+	if vent_tween != null and vent_tween.is_running():
+		vent_tween.kill()
+	vent_tween = null
 	for section in sections:
 		section.queue_free()
 	sections.clear()
@@ -241,7 +245,7 @@ func screen_step(input_direction: Vector2, view: Basis) -> Vector2i:
 	return best
 
 func move(step: Vector2i) -> void:
-	if dead or level_complete or not armed or locked_until > 0 or roll_elapsed < move_time:
+	if dead or level_complete or not armed or locked_until > 0 or roll_elapsed < move_time or (vent_tween != null and vent_tween.is_running()):
 		return
 	var platform: Section = sections.back()
 	if platform.ride and platform.ride.is_running():
@@ -299,6 +303,9 @@ func _physics_process(delta: float) -> void:
 			if current.activate_seal(cell):
 				play("checkPoint",0.06)
 				ui.refresh()
+			var vent := current.vent_at(cell)
+			if vent != null and launch_from_vent(current,vent):
+				return
 			if cell == current.checkpoint_cell and current.opened == current.seals.size():
 				sections.back().consume_checkpoint()
 				level_complete = true
@@ -353,6 +360,39 @@ func update_descent_view() -> void:
 		if view_side == 0:
 			view_side = 1 if section.mirrored else -1
 	target_orbit = view_side * DOWNHILL_VIEW - home_yaw
+
+func launch_from_vent(section: Section, vent) -> bool:
+	var destination: Vector2i = vent.launch_target
+	if not section.plan.contains(destination) or destination == cell:
+		return false
+	var from_position := player.position
+	var landing := Vector3(destination.x,section.surface_y(destination)+0.5,3.5-destination.y)
+	var wind: Vector3 = vent.impulse()
+	var duration := 0.72
+	cell = destination
+	idle = 0.0
+	locked_until = duration
+	vent_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	vent_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	vent_tween.tween_method(Callable(self,"animate_vent_launch").bind(from_position,landing,wind),0.0,1.0,duration)
+	vent_tween.tween_callback(finish_vent_launch.bind(landing))
+	play("checkPoint",0.06)
+	ui.refresh()
+	return true
+
+func animate_vent_launch(progress: float, from_position: Vector3, landing: Vector3, wind: Vector3) -> void:
+	var arc := sin(progress*PI)
+	var vertical_arc := -0.35 if wind.y < 0.0 else 1.1
+	var sideways_push := Vector3(wind.x,0.0,wind.z)
+	player.position = from_position.lerp(landing,progress)+Vector3.UP*(vertical_arc*arc)+sideways_push*(0.45*arc)
+
+func finish_vent_launch(landing: Vector3) -> void:
+	player.position = landing
+	vent_tween = null
+	locked_until = 0.0
+	idle = 0.0
+	update_descent_view()
+	ui.refresh()
 
 func _process(delta: float) -> void:
 	sunlight.light_energy = 0.85 + 0.045*sin(Time.get_ticks_msec()*0.00018)

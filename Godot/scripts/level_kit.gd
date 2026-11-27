@@ -28,6 +28,8 @@ enum Piece {
 	TIMBER_BRIDGE,
 	TREE_BLOSSOM,
 	TREE_SAGE,
+	VENT,
+	VENT_ROTOR,
 }
 
 enum Role { WALKWAY, STRUCTURE, MECHANISM, PICKUP, ENVIRONMENT, WATER }
@@ -48,7 +50,7 @@ const CATALOG := {
 	Piece.LIFT: {"mesh": preload("res://art/models/lift.obj"), "role": Role.MECHANISM, "bounds": Vector3(1.0,0.26,1.0), "origin_y": -0.12, "top_y": 0.14},
 	Piece.LIFT_PISTON: {"mesh": preload("res://art/models/lift_piston.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.23,1.0,0.23), "origin_y": 0.0, "top_y": 1.0},
 	Piece.MEADOW_ROCK: {"mesh": preload("res://art/models/meadow_rock.obj"), "role": Role.ENVIRONMENT, "bounds": Vector3(0.85,0.64,0.85), "origin_y": -0.3, "top_y": 0.34},
-	Piece.PALLET: {"mesh": preload("res://art/models/pallet.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.96,1.0,0.93), "origin_y": 0.0, "top_y": 1.0},
+	Piece.PALLET: {"mesh": preload("res://art/models/pallet.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.94,1.0,0.94), "origin_y": 0.0, "top_y": 1.0},
 	Piece.PAVILION: {"mesh": preload("res://art/models/pavilion.obj"), "role": Role.STRUCTURE, "bounds": Vector3(2.45,2.3,2.02), "origin_y": 0.0, "top_y": 2.3},
 	Piece.RAILS: {"mesh": preload("res://art/models/rails.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.83,0.03,1.94), "origin_y": 0.0, "top_y": 0.03},
 	Piece.STAR: {"mesh": preload("res://art/models/star.obj"), "role": Role.PICKUP, "bounds": Vector3(0.55,0.11,0.49), "origin_y": -0.06, "top_y": 0.06},
@@ -57,6 +59,8 @@ const CATALOG := {
 	Piece.TIMBER_BRIDGE: {"mesh": preload("res://art/models/timber_footbridge.obj"), "role": Role.WALKWAY, "bounds": Vector3(0.97,0.2,0.99), "origin_y": -0.2, "top_y": 0.0},
 	Piece.TREE_BLOSSOM: {"mesh": preload("res://art/models/tree_blossom.obj"), "role": Role.ENVIRONMENT, "bounds": Vector3(1.05,1.71,0.95), "origin_y": 0.0, "top_y": 1.71},
 	Piece.TREE_SAGE: {"mesh": preload("res://art/models/tree_sage.obj"), "role": Role.ENVIRONMENT, "bounds": Vector3(1.05,1.71,0.95), "origin_y": 0.0, "top_y": 1.71},
+	Piece.VENT: {"mesh": preload("res://art/models/vent.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.88,0.22,0.88), "origin_y": -0.14, "top_y": 0.09},
+	Piece.VENT_ROTOR: {"mesh": preload("res://art/models/vent_rotor.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.69,0.09,0.69), "origin_y": 0.014, "top_y": 0.088},
 }
 
 static func definition(piece: int) -> Dictionary:
