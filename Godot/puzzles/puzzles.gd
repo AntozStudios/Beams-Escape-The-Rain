@@ -3,8 +3,11 @@ extends Node3D
 const Campaign := preload("res://puzzles/campaign.gd")
 const Board := preload("res://puzzles/board.gd")
 const Kit := preload("res://scripts/level_kit.gd")
+const Section := preload("res://scripts/section.gd")
+const PlayerProfile := preload("res://scripts/profile.gd")
 const Vent := preload("res://scripts/vent.gd")
 const PROFILE := "user://puzzle_campaign.cfg"
+const CUBE_ROLL_TIME := 90.0 / 800.0
 
 var world_index := 0
 var level_index := 0
@@ -184,29 +187,192 @@ func load_level(world: int, level: int) -> void:
 		status.text = "Finde den Weg zur Laterne."
 	else:
 		for cell in board.tiles:
-			draw_tile(cell, Color(theme.stone), Color(theme.accent))
+			draw_tile(cell, level_stone(theme), level_accent(theme))
+		build_level_landscape(theme)
 	draw_slime()
 	update_objects()
 	frame_board()
 
+func level_stone(theme: Dictionary) -> Color:
+	if world_index == 0:
+		match level_index:
+			1: return Color("#dbc9a0")
+			2: return Color("#9aab8a")
+			3: return Color("#c7b38f")
+			4: return Color("#b5a9c5")
+			5: return Color("#c9c18e")
+			6: return Color("#b5c29a")
+	return Color(theme.stone)
+
+func level_accent(theme: Dictionary) -> Color:
+	if world_index == 0:
+		match level_index:
+			1: return Color("#f1c96e")
+			2: return Color("#e0a96a")
+			3: return Color("#77d7d0")
+			4: return Color("#b9a2ff")
+			5: return Color("#f1d77d")
+			6: return Color("#f4e3a1")
+	return Color(theme.accent)
+
+func place_scenery(piece: int, at: Vector3, size: Vector3 = Vector3.ONE, angles: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	return Kit.place(stage, piece, at, size, angles)
+
+
+func board_bounds() -> Vector4i:
+	var bounds := Vector4i(9999, 9999, -9999, -9999)
+	for cell: Vector2i in board.tiles:
+		bounds.x = mini(bounds.x, cell.x)
+		bounds.y = mini(bounds.y, cell.y)
+		bounds.z = maxi(bounds.z, cell.x)
+		bounds.w = maxi(bounds.w, cell.y)
+	return bounds
+
+func build_level_landscape(theme: Dictionary) -> void:
+	var bounds := board_bounds()
+	var center_x := (bounds.x + bounds.z) * 0.5
+	var center_z := (bounds.y + bounds.w) * 0.5
+	var width := float(bounds.z - bounds.x + 1)
+	var depth := float(bounds.w - bounds.y + 1)
+	# A single island foundation gives every puzzle a believable place in the world.
+	voxel(stage, Vector3(center_x, -0.83, center_z), Vector3(width + 2.45, 0.42, depth + 2.45), Color("#765d4b" if world_index == 0 else "#504e5a"))
+	voxel(stage, Vector3(center_x, -0.61, center_z), Vector3(width + 2.38, 0.08, depth + 2.38), Color("#638843" if world_index == 0 else "#737581"))
+	place_meadow_border(bounds)
+	place_level_landmarks(bounds, theme)
+
+func place_meadow_border(bounds: Vector4i) -> void:
+	if world_index != 0:
+		return
+	var grass_mesh: Mesh = preload("res://art/models/coastal_grass.obj")
+	var daisy_mesh: Mesh = preload("res://art/models/coastal_daisy.obj")
+	var grass_transforms: Array[Transform3D] = []
+	var flower_transforms: Array[Transform3D] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19841 + level_index * 913
+	for i in range(20):
+		var t := (float(i) + 0.5) / 20.0
+		for side in [-1, 1]:
+			var x := lerpf(bounds.x - 1.12, bounds.z + 1.12, t) + rng.randf_range(-0.09, 0.09)
+			var z := float(bounds.y if side < 0 else bounds.w) + float(side) * 1.12
+			append_border_plant(grass_transforms, flower_transforms, grass_mesh, daisy_mesh, Vector3(x, -0.57, z), rng)
+			var side_x := float(bounds.x if side < 0 else bounds.z) + float(side) * 1.12
+			var side_z := lerpf(bounds.y - 1.12, bounds.w + 1.12, t) + rng.randf_range(-0.09, 0.09)
+			append_border_plant(grass_transforms, flower_transforms, grass_mesh, daisy_mesh, Vector3(side_x, -0.57, side_z), rng)
+	var grass_batch := MultiMesh.new()
+	grass_batch.transform_format = MultiMesh.TRANSFORM_3D
+	grass_batch.mesh = grass_mesh
+	grass_batch.instance_count = grass_transforms.size()
+	for i in grass_transforms.size():
+		grass_batch.set_instance_transform(i, grass_transforms[i])
+	var grass_instance := MultiMeshInstance3D.new()
+	grass_instance.multimesh = grass_batch
+	var wind := ShaderMaterial.new()
+	wind.shader = preload("res://puzzles/spring_meadow.gdshader")
+	wind.set_shader_parameter("low", Color("#557f32"))
+	wind.set_shader_parameter("green", Color("#86ae3c"))
+	wind.set_shader_parameter("gold", Color("#d5ca55"))
+	grass_instance.material_override = wind
+	stage.add_child(grass_instance)
+	var flower_batch := MultiMesh.new()
+	flower_batch.transform_format = MultiMesh.TRANSFORM_3D
+	flower_batch.mesh = daisy_mesh
+	flower_batch.instance_count = flower_transforms.size()
+	for i in flower_transforms.size():
+		flower_batch.set_instance_transform(i, flower_transforms[i])
+	var flowers := MultiMeshInstance3D.new()
+	flowers.multimesh = flower_batch
+	stage.add_child(flowers)
+	place_wind_tree(Vector3(bounds.x - 1.06, -0.57, bounds.y - 1.06), 0.76)
+
+func append_border_plant(grass_transforms: Array[Transform3D], flower_transforms: Array[Transform3D], grass_mesh: Mesh, flower_mesh: Mesh, at: Vector3, rng: RandomNumberGenerator) -> void:
+	var rotation := rng.randf_range(-PI, PI)
+	grass_transforms.append(Transform3D(Basis(Vector3.UP, rotation).scaled(Vector3(0.56, rng.randf_range(0.58, 0.88), 0.56)), at))
+	if rng.randf() < 0.19:
+		flower_transforms.append(Transform3D(Basis(Vector3.UP, rotation).scaled(Vector3.ONE * rng.randf_range(0.78, 1.05)), at + Vector3(0, -0.02, 0)))
+
+func place_wind_tree(at: Vector3, scale_factor: float) -> void:
+	var tree: Node3D = preload("res://art/quaternius_trees/CommonTree_1.gltf").instantiate()
+	tree.position = at + Vector3(0, 0.08 * scale_factor, 0)
+	tree.scale = Vector3.ONE * 0.36 * scale_factor
+	apply_tree_wind(tree)
+	stage.add_child(tree)
+
+func apply_tree_wind(node: Node) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			var mesh_node := child as MeshInstance3D
+			for surface in mesh_node.mesh.get_surface_count():
+				var source := mesh_node.get_active_material(surface) as StandardMaterial3D
+				if source == null or source.albedo_texture == null:
+					continue
+				var wind := ShaderMaterial.new()
+				wind.shader = preload("res://puzzles/tree_wind.gdshader")
+				wind.set_shader_parameter("albedo_texture", source.albedo_texture)
+				wind.set_shader_parameter("wind_amount", 0.018 if source.resource_name.contains("Leaves") else 0.006)
+				mesh_node.set_surface_override_material(surface, wind)
+		apply_tree_wind(child)
+
+func place_level_landmarks(bounds: Vector4i, theme: Dictionary) -> void:
+	var left := float(bounds.x) - 1.12
+	var right := float(bounds.z) + 1.12
+	var back := float(bounds.y) - 1.12
+	var front := float(bounds.w) + 1.12
+	if world_index == 0:
+		match level_index:
+			1:
+				var gate_cell: Vector2i = board.tiles.find_key("G")
+				place_scenery(Kit.Piece.STONE_ARCH, Vector3(gate_cell.x, board.heights[gate_cell] + 1.78, gate_cell.y - 0.51), Vector3(0.78, 0.78, 0.78), Vector3(0, PI / 2, 0))
+				place_wind_tree(Vector3(right, -0.57, back), 0.31)
+			2:
+				place_scenery(Kit.Piece.PAVILION, Vector3(left, -0.58, front), Vector3(0.42, 0.42, 0.42))
+				place_scenery(Kit.Piece.MEADOW_ROCK, Vector3(right, -0.57, back), Vector3(0.52, 0.52, 0.52))
+			3:
+				# Water sits visibly below the fan jump where the path has a real gap.
+				voxel(stage, Vector3(2.8, -0.49, 0.0), Vector3(1.72, 0.055, 0.72), Color("#45bcb5"))
+				voxel(stage, Vector3(2.8, -0.455, -0.31), Vector3(1.45, 0.018, 0.035), Color("#a4eee0"))
+				place_scenery(Kit.Piece.MEADOW_ROCK, Vector3(left, -0.56, front), Vector3(0.66, 0.66, 0.66))
+				place_wind_tree(Vector3(right, -0.57, front), 0.28)
+			4:
+				place_scenery(Kit.Piece.PAVILION, Vector3(left, -0.57, back), Vector3(0.38, 0.38, 0.38))
+				place_wind_tree(Vector3(right, -0.57, front), 0.28)
+			5:
+				place_scenery(Kit.Piece.PAVILION, Vector3(left, -0.57, back), Vector3(0.40, 0.40, 0.40))
+				place_wind_tree(Vector3(right, -0.57, front), 0.28)
+			6:
+				place_scenery(Kit.Piece.RUIN, Vector3(right, -0.57, front), Vector3(0.34, 0.34, 0.34))
+				place_wind_tree(Vector3(left, -0.57, back), 0.27)
+				voxel(stage, Vector3(3.0, -0.48, 1.0), Vector3(2.6, 0.07, 1.35), Color("#50bcb1"))
+	else:
+		match level_index:
+			0:
+				place_scenery(Kit.Piece.RUIN, Vector3(left, -0.57, back), Vector3(0.44, 0.44, 0.44))
+				voxel(stage, Vector3(right, -0.53, front), Vector3(0.72, 0.025, 0.50), Color("#678b91"))
+			1:
+				place_scenery(Kit.Piece.STONE_ARCH, Vector3(left, -0.57, back), Vector3(0.66, 0.75, 0.66))
+				place_scenery(Kit.Piece.STONE_COLUMN, Vector3(right, -0.57, front), Vector3(0.86, 1.0, 0.86))
+			2:
+				place_scenery(Kit.Piece.RUIN, Vector3(left, -0.57, back), Vector3(0.48, 0.48, 0.48))
+				place_scenery(Kit.Piece.RAILS, Vector3(right, -0.57, front), Vector3(1.0, 1.0, 0.7))
+			3:
+				place_scenery(Kit.Piece.STONE_COLUMN, Vector3(left, -0.57, back), Vector3(0.80, 0.92, 0.80))
+				place_scenery(Kit.Piece.STONE_COLUMN, Vector3(right, -0.57, front), Vector3(0.80, 0.92, 0.80))
 func frame_board() -> void:
 	if board == null:
 		return
-	var maximum := Vector2i.ZERO
-	for cell in board.tiles:
-		maximum.x = maxi(maximum.x, cell.x)
-		maximum.y = maxi(maximum.y, cell.y)
-	var center := Vector3(maximum.x * 0.5, 0.0, maximum.y * 0.5)
+	var bounds := board_bounds()
+	var center := Vector3((bounds.x + bounds.z) * 0.5, 0.0, (bounds.y + bounds.w) * 0.5)
 	var garden: bool = Campaign.WORLDS[world_index].levels[level_index].get("garden", false)
 	if garden:
 		center = Vector3(3.35, 0.12, 2.12)
 	camera.position = center + Vector3(12, 12, 12)
 	camera.look_at(center)
 	var size := get_viewport().get_visible_rect().size
-	var projected_width := (maximum.x + maximum.y + 2.0) / sqrt(2.0)
+	var projected_width := (bounds.z - bounds.x + bounds.w - bounds.y + 2.0) / sqrt(2.0)
 	if garden:
 		projected_width = 10.1
-	camera.size = maxf(8.5, projected_width * maxf(1.0, size.y / maxf(size.x, 1.0)) * 1.18)
+	else:
+		projected_width += 3.3
+	camera.size = maxf(8.5, projected_width * maxf(1.0, size.y / maxf(size.x, 1.0)) * 1.13)
 
 func point(cell: Vector2i) -> Vector3:
 	return Vector3(cell.x, board.heights[cell], cell.y)
@@ -229,10 +395,23 @@ func voxel(parent: Node3D, at: Vector3, size: Vector3, tint: Color, glow := fals
 
 func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
 	var at := point(cell)
-	var depth := 0.63 + at.y
-	voxel(stage, at - Vector3.UP * depth / 2.0, Vector3(0.98, depth, 0.98), stone.darkened(0.22))
-	var shade := 0.04 * ((cell.x + 2 * cell.y) % 4)
-	voxel(stage, at - Vector3.UP * 0.06, Vector3(0.98, 0.12, 0.98), stone.lightened(shade))
+	if at.y <= 0.0:
+		voxel(stage, at - Vector3.UP * 0.415, Vector3(0.98, 0.43, 0.98), stone.darkened(0.24))
+	else:
+		add_height_supports(cell, at.y)
+	var tile := Kit.place(stage, Kit.Piece.STONE_WALKWAY, at)
+	var authored := tile.mesh.duplicate() as Mesh
+	for surface in authored.get_surface_count():
+		var source := authored.surface_get_material(surface) as StandardMaterial3D
+		if source == null:
+			continue
+		var material := source.duplicate() as StandardMaterial3D
+		var is_trim := source.resource_name.to_lower().contains("trim")
+		var variation := 0.035 * float((cell.x + 2 * cell.y) % 3)
+		material.albedo_color = accent.lightened(variation) if is_trim else stone.lightened(variation)
+		material.roughness = 0.92
+		authored.surface_set_material(surface, material)
+	tile.mesh = authored
 	match board.tiles[cell]:
 		"E":
 			voxel(stage, at + Vector3.UP * 0.055, Vector3(0.76, 0.11, 0.76), accent, true)
@@ -259,8 +438,15 @@ func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
 		"X":
 			voxel(stage, at + Vector3(0.31, 0.035, 0.31), Vector3(0.19, 0.07, 0.14), Color("#f8ecd5"))
 			decoration(at)
-		"S":
-			decoration(at)
+
+func add_height_supports(cell: Vector2i, height: float) -> void:
+	var sides := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for side: Vector2i in sides:
+		var neighbor := cell + side
+		if board.tiles.has(neighbor) and board.heights[neighbor] >= height:
+			continue
+		var offset := Vector3(side.x, 0, side.y) * 0.37
+		place_scenery(Kit.Piece.STONE_COLUMN, Vector3(cell.x, height, cell.y) + offset, Vector3(0.36, (height + 0.63) / 1.34, 0.36))
 
 func decoration(at: Vector3) -> void:
 	var corner := at + Vector3(-0.31, 0.0, -0.31)
@@ -276,13 +462,16 @@ func decoration(at: Vector3) -> void:
 
 
 func draw_slime() -> void:
-	slime = Node3D.new()
-	stage.add_child(slime)
-	slime.position = point(board.start)
-	voxel(slime, Vector3(0, 0.18, 0), Vector3(0.63, 0.36, 0.61), Color("#83d6ac"))
-	voxel(slime, Vector3(0, 0.35, 0), Vector3(0.46, 0.17, 0.45), Color("#a5ecc5"))
-	for z in [-0.12, 0.12]:
-		voxel(slime, Vector3(0.318, 0.24, z), Vector3(0.022, 0.075, 0.052), Color("#2d5454"))
+	var color := PlayerProfile.new().color("playerSkin", 0)
+	slime = Section.box(stage, point(board.start) + Vector3.UP * 0.5, Vector3.ONE, color)
+	var material := slime.mesh.surface_get_material(0) as StandardMaterial3D
+	material.emission_enabled = true
+	material.emission = color
+	var lamp := OmniLight3D.new()
+	lamp.light_color = color
+	lamp.light_energy = 1.47
+	lamp.omni_range = 6.44
+	slime.add_child(lamp)
 
 func update_objects() -> void:
 	if gate != null:
@@ -340,28 +529,24 @@ func move(direction: Vector2i) -> void:
 	var origin: Vector2i = previous[0]
 	var entered := origin + direction
 	var destination: Vector2i = state[0]
-	var target := point(destination)
-	movement = create_tween().set_parallel(true)
-	slime.rotation.y = -atan2(float(direction.y), float(direction.x))
-	if board.tiles[entered] == "F":
-		var peak := (point(origin) + target) * 0.5 + Vector3.UP * 1.55
-		movement.tween_property(slime, "position", peak, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		movement.chain().tween_property(slime, "position", target, 0.20).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	elif board.tiles[entered] == "P":
-		slime.position = target
-		slime.scale = Vector3.ONE * 0.35
-		movement.tween_property(slime, "scale", Vector3.ONE, 0.23).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	else:
-		movement.tween_property(slime, "position", target, 0.18).set_trans(Tween.TRANS_SINE)
-		slime.scale = Vector3(1.09, 0.78, 1.09)
-		movement.tween_property(slime, "scale", Vector3.ONE, 0.18)
-		if crate != null and state[1] != previous[1]:
-			movement.tween_property(crate, "position", point(state[1]), 0.18)
+	var start := slime.position
+	var target := point(destination) + Vector3.UP * 0.5
+	var roll_direction := Vector3(direction.x, 0.0, direction.y)
+	var pivot := start + (roll_direction + Vector3.DOWN) * 0.5
+	var axis := Vector3.UP.cross(roll_direction).normalized()
+	movement = create_tween()
+	movement.tween_method(func(phase: float) -> void:
+		var basis := Basis(axis, PI * 0.5 * phase)
+		slime.transform = Transform3D(basis, pivot + basis * (start - pivot))
+	, 0.0, 1.0, CUBE_ROLL_TIME)
+	if crate != null and state[1] != previous[1]:
+		movement.parallel().tween_property(crate, "position", point(state[1]), CUBE_ROLL_TIME)
 	update_objects()
 	movement.finished.connect(on_landed)
 
 func on_landed() -> void:
 	var cell: Vector2i = state[0]
+	slime.transform = Transform3D(Basis.IDENTITY, point(cell) + Vector3.UP * 0.5)
 	if board.tiles[cell] == "X":
 		status.text = Campaign.WORLDS[world_index].levels[level_index].note
 	if cell == board.exit:

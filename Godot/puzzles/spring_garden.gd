@@ -39,11 +39,30 @@ func tapered(at: Vector3, bottom: float, top: float, height: float, sides: int, 
 	return solid(mesh, at, color)
 
 func orchard_tree(x: float, z: float, ground: float, scale_factor: float) -> void:
-	var base := Vector3(x, ground, z)
-	tapered(base + Vector3.UP * 0.40 * scale_factor, 0.12 * scale_factor, 0.085 * scale_factor, 0.8 * scale_factor, 6, SHADE)
-	tapered(base + Vector3.UP * 0.96 * scale_factor, 0.48 * scale_factor, 0.32 * scale_factor, 0.65 * scale_factor, 7, LEAF)
-	tapered(base + Vector3.UP * 1.38 * scale_factor, 0.32 * scale_factor, 0.09 * scale_factor, 0.2 * scale_factor, 7, MOSS)
+	var model: PackedScene = load("res://art/quaternius_trees/CommonTree_1.gltf")
+	var tree := model.instantiate() as Node3D
+	tree.position = Vector3(x,ground+0.09*scale_factor,z)
+	var model_scale := 0.36*scale_factor
+	tree.scale = Vector3.ONE*model_scale
+	apply_wind(tree)
+	add_child(tree)
 
+func apply_wind(node: Node) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			var mesh_node := child as MeshInstance3D
+			if mesh_node.mesh == null:
+				continue
+			for surface in mesh_node.mesh.get_surface_count():
+				var source := mesh_node.get_active_material(surface) as StandardMaterial3D
+				if source == null or source.albedo_texture == null:
+					continue
+				var wind := ShaderMaterial.new()
+				wind.shader = preload("res://puzzles/tree_wind.gdshader")
+				wind.set_shader_parameter("albedo_texture",source.albedo_texture)
+				wind.set_shader_parameter("wind_amount",0.018 if source.resource_name.contains("Leaves") else 0.006)
+				mesh_node.set_surface_override_material(surface,wind)
+		apply_wind(child)
 func build(board) -> void:
 	# Foundations and planted banks leave a continuous channel between them.
 	block(Vector3(7, -0.62, 2), Vector3(1.13, 0.88, 1.15), STONE)
@@ -96,7 +115,7 @@ func build(board) -> void:
 	tapered(source + Vector3(0,2.03,-0.1),0.14,0.08,0.13,6,TRIM)
 	for z in [-0.05,1.9,3.8,4.7]:
 		block(Vector3(3.12,-0.465,z),Vector3(0.20,0.013,0.035),Color("#8ad8bf"))
-	for entry in [[0,0,1.05],[1.3,-0.5,0.82],[5.5,-0.6,1.13],[0.2,4.7,0.72],[5.8,4.7,0.84]]:
+	for entry in [[5.5,-0.6,1.13]]:
 		orchard_tree(entry[0],entry[1],-0.18,entry[2])
 	plant_banks(board)
 	# Hearth-colored lantern marks the destination at the end of the path.
