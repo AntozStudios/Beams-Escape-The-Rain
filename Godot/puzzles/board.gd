@@ -38,12 +38,12 @@ func _init(level: Dictionary) -> void:
 		assert(anchors.has(anchor), "Transport tile requires a landing anchor")
 		links[sources[marker]] = anchors[anchor]
 
-# State is player, box (if present), and latched button.
+# State is player, box (if present), and the held K switch.
 func initial_state() -> Array:
 	return [start, initial_box, false]
 
 func gate_open(state: Array) -> bool:
-	return state[2] or (has_box and tiles.get(state[1]) == "T")
+	return state[2] or tiles.get(state[0]) == "G" or (has_box and tiles.get(state[1]) == "T")
 
 func step(state: Array, direction: Vector2i) -> Array:
 	var from: Vector2i = state[0]
@@ -59,7 +59,7 @@ func step(state: Array, direction: Vector2i) -> Array:
 	var landing: Vector2i = links.get(to, to)
 	if has_box and landing == box:
 		return state
-	return [landing, box, state[2] or tiles[to] == "K"]
+	return [landing, box, tiles.get(landing) == "K"]
 
 func can_walk(from: Vector2i, to: Vector2i, state: Array) -> bool:
 	return tiles.has(to) and absf(heights[from] - heights[to]) <= 0.5 and (tiles[to] != "G" or gate_open(state))
