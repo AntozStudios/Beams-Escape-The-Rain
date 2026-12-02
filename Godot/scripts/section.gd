@@ -85,7 +85,7 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 	for kind in Maps.COLORS.size():
 		var mesh := BoxMesh.new()
 		var material := StandardMaterial3D.new()
-		material.albedo_color = Maps.COLORS[kind]
+		material.albedo_color = Color("#f1ddcf") if world == Maps.SKY_TOWER and kind != 1 else Maps.COLORS[kind]
 		if kind == 1:
 			var water := ShaderMaterial.new()
 			water.shader = preload("res://art/water.gdshader")
@@ -103,13 +103,13 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 			set_lift_height(dock.y)
 			continue
 		for x in range(center.x-1,center.x+2):
-			var tile := MeshInstance3D.new()
-			tile.mesh = meshes[plan.surfaces[row]]
-			base.add_child(tile)
-			var depth := 1.5 + plan.heights[row]
-			tile.scale = Vector3(0.99,depth,0.99)
-			tile.position = Vector3(x,surface_y(center)-depth/2,3.5-row)
-			tiles.append(tile)
+			var block_count := maxi(1,ceili(1.5+plan.heights[row]))
+			for block_index in block_count:
+				var tile := MeshInstance3D.new()
+				tile.mesh = meshes[plan.surfaces[row]]
+				base.add_child(tile)
+				tile.position = Vector3(x,surface_y(center)-0.5-float(block_index),3.5-row)
+				tiles.append(tile)
 	if plan.has_pallet:
 		build_pallet()
 	var anchor := plan.center_at(length-4) + Vector2i.LEFT
@@ -136,7 +136,7 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 			base.add_child(mark)
 			mark.position = Vector3(cell.x,surface_y(cell)+0.85,3.5-row)
 			seal_marks.append(mark)
-	if index == 1:
+	if index == 1 and world == Maps.CLASSIC:
 		build_test_vents(base)
 		build_block_gallery(base)
 	for cell in rest_cells:
@@ -145,7 +145,7 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 			plate.rotation.y = PI/4
 	var garden := preload("res://scripts/terrace_garden.gd").new()
 	base.add_child(garden)
-	garden.build(plan,index,world == Maps.EARTH)
+	garden.build(plan,index,world == Maps.EARTH,world == Maps.SKY_TOWER)
 	var rain_meshes: Array[BoxMesh] = []
 	for rain_color: Color in [Color("#8595b4"),Maps.RAIN_RED]:
 		var rain_mesh := BoxMesh.new()

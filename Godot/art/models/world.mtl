@@ -62,3 +62,38 @@ newmtl red
 Kd 0.77647 0.25098 0.32157
 Ks 0 0 0
 illum 1
+
+newmtl sky_stone
+Kd 0.88 0.82 0.78
+Ks 0.08 0.08 0.08
+illum 2
+
+newmtl sky_trim
+Kd 0.96 0.88 0.76
+Ks 0.05 0.05 0.05
+illum 2
+
+newmtl sky_lavender
+Kd 0.65 0.55 0.76
+Ks 0.05 0.05 0.05
+illum 2
+
+newmtl sky_roof
+Kd 0.83 0.55 0.69
+Ks 0.05 0.05 0.05
+illum 2
+
+newmtl sky_window
+Kd 0.23 0.31 0.40
+Ks 0 0 0
+illum 1
+
+newmtl sky_metal
+Kd 0.31 0.49 0.50
+Ks 0.15 0.15 0.15
+illum 2
+
+newmtl sky_flag
+Kd 0.83 0.26 0.35
+Ks 0 0 0
+illum 1

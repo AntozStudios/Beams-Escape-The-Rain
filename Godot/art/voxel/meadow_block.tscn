@@ -1,0 +1,27 @@
+[gd_scene load_steps=5 format=3]
+
+[sub_resource type="StandardMaterial3D" id="SoilMaterial"]
+albedo_color = Color(0.35, 0.24, 0.16, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="GrassMaterial"]
+albedo_color = Color(0.31, 0.56, 0.23, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="SoilBlockMesh"]
+material = SubResource("SoilMaterial")
+size = Vector3(1, 0.8, 1)
+
+[sub_resource type="BoxMesh" id="GrassCapMesh"]
+material = SubResource("GrassMaterial")
+size = Vector3(1, 0.2, 1)
+
+[node name="MeadowBlock" type="Node3D"]
+
+[node name="Soil" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.1, 0)
+mesh = SubResource("SoilBlockMesh")
+
+[node name="GrassCap" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.4, 0)
+mesh = SubResource("GrassCapMesh")

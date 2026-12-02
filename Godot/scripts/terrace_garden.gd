@@ -1,53 +1,68 @@
 extends Node3D
 
 const Kit := preload("res://scripts/level_kit.gd")
-const SHORE_GRID := 128
+const MeadowBlock := preload("res://art/voxel/meadow_block.tscn")
+const MeadowGrass := preload("res://art/voxel/meadow_grass.tscn")
+const SHORE_GRID := 100
+const TERRAIN_STEP := 1.0
+const VOXEL_SIZE := 1.0
+const GRASS_SPACING := 1.0
 var terrain_heights := PackedFloat32Array()
 var terrain_middle := 0.0
+var meadow_blocks: Array[Transform3D] = []
 
-func build(plan, level: int, earth: bool) -> void:
+func build(plan, level: int, earth: bool, sky_world: bool = false) -> void:
 	var middle := 3.5 - float(plan.centers.size()-1)*0.5
 	position = Vector3(0,-5.35,middle)
 	var islet := Vector3(7.0,0.24,-2.0)
-	var lake := place_mesh(create_shore_mesh(middle,float(level)*0.57),Vector3.ZERO,Vector3(100,1,100))
+	var shore_mesh := create_shore_mesh(middle,float(level)*0.57)
+	var lake := place_mesh(shore_mesh,Vector3.ZERO,Vector3.ONE)
+	build_meadow_blocks()
 	var wash := ShaderMaterial.new()
 	wash.shader = preload("res://art/lakeshore.gdshader")
 	wash.set_shader_parameter("phase",float(level)*0.57)
+	if sky_world:
+		wash.set_shader_parameter("deep",Color("#59bbc1"))
+		wash.set_shader_parameter("lagoon",Color("#71d1c9"))
+		wash.set_shader_parameter("shallow",Color("#b1e2d3"))
+		wash.set_shader_parameter("sand",Color("#e9f3e9"))
+		wash.set_shader_parameter("wet_sand",Color("#b8d9d6"))
+		wash.set_shader_parameter("dune",Color("#d6e9e4"))
+		wash.set_shader_parameter("meadow",Color("#b5d8d2"))
+		wash.set_shader_parameter("meadow_light",Color("#e1f0de"))
 	var shore_center := to_global(islet)
 	wash.set_shader_parameter("islet_center",Vector2(shore_center.x,shore_center.z))
-	build_meadows(level,middle,plan.centers.size()+20.0)
+	if sky_world:
+		var citadel := Kit.place(self,Kit.Piece.SKY_CITADEL,Vector3(9.0,1.35,-middle),Vector3.ONE)
+		citadel.rotation.y = deg_to_rad(16.0)
+	else:
+		build_meadows(level,middle,plan.centers.size()+20.0)
 	lake.material_override = wash
 	lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Kit.place_on_surface(self,Kit.Piece.TERRACE,islet,Vector3(2.8,0.35,0.84))
-	place(Kit.Piece.TREE_BLOSSOM if earth else Kit.Piece.PAVILION,islet,Vector3.ONE)
+	if not sky_world:
+		Kit.place_on_surface(self,Kit.Piece.TERRACE,islet,Vector3(2.8,0.35,0.84))
+		place(Kit.Piece.TREE_BLOSSOM if earth else Kit.Piece.PAVILION,islet,Vector3.ONE)
 	# Offset the flooded gateway along the coast from the existing island.
-	var ruin := place(Kit.Piece.RUIN,Vector3(6.5,0.0,plan.centers.size()*0.36),Vector3.ONE)
-	ruin.rotation.y = deg_to_rad(-18 if level % 2 else 12)
-
+	if not sky_world:
+		var ruin := place(Kit.Piece.RUIN,Vector3(6.5,0.0,plan.centers.size()*0.36),Vector3.ONE)
+		ruin.rotation.y = deg_to_rad(-18 if level % 2 else 12)
 func build_meadows(level: int, middle: float, span: float) -> void:
 	var phase := float(level)*0.57
 	var rng := RandomNumberGenerator.new()
 	rng.seed = level+901
-	var flowers: Array[Transform3D] = []
-	var transforms: Array[Transform3D] = []
 	var rocks: Array[Transform3D] = []
 	for side: int in [-1,1]:
 		for group in 4:
 			var z := middle + (float(group)+0.5)*span/4.0 + sin(float(group)*2.1+float(side))*0.65
 			var bank := -8.8+2.7*sin(z*0.21+phase)+0.9*cos(z*0.46) if side < 0 else 10.8+3.4*cos(z*0.16-phase)
-			var tree_mesh: Mesh = Kit.mesh(Kit.Piece.TREE_BLOSSOM if posmod(group+level+side,3) == 0 else Kit.Piece.TREE_SAGE)
-			var tree := MeshInstance3D.new()
-			tree.mesh = tree_mesh
-			var tree_x := bank+side*(3.0+0.35*posmod(group,2))
-			tree.position = Vector3(tree_x,terrain_height_at(tree_x,z,phase)+0.05,z-middle)
-			tree.scale = Vector3.ONE*(1.0+0.16*posmod(group+level,4))
-			tree.rotation.y = float(posmod(group*3+level,8))*PI/4.0
-			tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			add_child(tree)
+			var tree_x := snappedf(bank+side*(3.0+0.35*posmod(group,2))-0.5,VOXEL_SIZE)+0.5
+			var tree_z := snappedf(z-middle-0.5,VOXEL_SIZE)+0.5
+			var tree_position := Vector3(tree_x,snappedf(terrain_height_at(tree_x,z,phase),VOXEL_SIZE),tree_z)
+			build_voxel_tree(tree_position,posmod(group+level+side,3) == 0)
 	var meadow_start := 0.75
 	var meadow_width := 35.0
 	var field_span := maxf(span,90.0)
-	var spacing := 0.16
+	var spacing := GRASS_SPACING
 	var columns := ceili(meadow_width/spacing)
 	var rows := ceili(field_span/spacing)
 	for side: int in [-1,1]:
@@ -59,11 +74,10 @@ func build_meadows(level: int, middle: float, span: float) -> void:
 			for column in columns:
 				var inland := meadow_start+(float(column)+0.5+rng.randf_range(-0.38,0.38))*spacing
 				var point := Vector2(bank+side*inland,along)
-				var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(0.78,1.3))
-				transforms.append(Transform3D(basis,Vector3(point.x,terrain_height_at(point.x,point.y,phase)+0.015,point.y-middle)))
-				if row % 19 == 0 and column % 23 == 0:
+				if row % 9 == 0 and column % 7 == 0:
 					var flower_x := point.x+0.08
-					flowers.append(Transform3D(basis,Vector3(flower_x,terrain_height_at(flower_x,point.y,phase)+0.015,point.y-middle)))
+					var flower_y := terrain_height_at(flower_x,point.y,phase)
+					build_voxel_flower(Vector3(snappedf(flower_x-0.5,VOXEL_SIZE)+0.5,snappedf(flower_y,VOXEL_SIZE),snappedf(point.y-middle-0.5,VOXEL_SIZE)+0.5))
 	for side: int in [-1,1]:
 		for cluster in 18:
 			var cluster_z := middle+rng.randf_range(-field_span*0.46,field_span*0.46)
@@ -74,24 +88,82 @@ func build_meadows(level: int, middle: float, span: float) -> void:
 				var bank := -8.8+2.7*sin(along*0.21+phase)+0.9*cos(along*0.46)
 				if side > 0:
 					bank = 10.8+3.4*cos(along*0.16-phase)
-				var scale_factor := rng.randf_range(0.28,0.56)
-				var rock_size := Vector3(scale_factor*rng.randf_range(0.8,1.4),scale_factor*rng.randf_range(0.72,1.2),scale_factor*rng.randf_range(0.8,1.3))
-				var rock_basis := Basis(Vector3.UP,rng.randf()*TAU).scaled(rock_size)
-				var rock_x := bank+side*clampf(inland,meadow_start,meadow_width-0.4)
-				rocks.append(Transform3D(rock_basis,Vector3(rock_x,terrain_height_at(rock_x,along,phase)+rock_size.y*0.30+0.01,along-middle)))
-	var wind := ShaderMaterial.new()
-	wind.shader = preload("res://art/meadow_grass.gdshader")
-	plant_batch(Kit.mesh(Kit.Piece.GRASS),transforms,wind)
-	var flower_mesh := Kit.mesh(Kit.Piece.DAISY).duplicate() as ArrayMesh
-	var flower_wind_shader: Shader = preload("res://art/meadow_flower_wind.gdshader")
-	for surface in flower_mesh.get_surface_count():
-		var original := flower_mesh.surface_get_material(surface) as BaseMaterial3D
-		var flower_material := ShaderMaterial.new()
-		flower_material.shader = flower_wind_shader
-		flower_material.set_shader_parameter("tint",original.albedo_color if original else Color.WHITE)
-		flower_mesh.surface_set_material(surface,flower_material)
-	plant_batch(flower_mesh,flowers)
-	plant_batch(Kit.mesh(Kit.Piece.MEADOW_ROCK),rocks)
+				var rock_x := snappedf(bank+side*clampf(inland,meadow_start,meadow_width-0.4)-0.5,VOXEL_SIZE)+0.5
+				var rock_z := snappedf(along-middle-0.5,VOXEL_SIZE)+0.5
+				var rock_y := snappedf(terrain_height_at(rock_x,along,phase),VOXEL_SIZE)+0.5
+				rocks.append(Transform3D(Basis.IDENTITY,Vector3(rock_x,rock_y,rock_z)))
+	plant_voxels(rocks,Vector3.ONE,Color("#777b7d"))
+
+func build_meadow_blocks() -> void:
+	if meadow_blocks.is_empty():
+		return
+	var block := MeadowBlock.instantiate() as Node3D
+	var soil := block.get_node("Soil") as MeshInstance3D
+	var grass_cap := block.get_node("GrassCap") as MeshInstance3D
+	var soil_transforms: Array[Transform3D] = []
+	var cap_transforms: Array[Transform3D] = []
+	for transform in meadow_blocks:
+		soil_transforms.append(Transform3D(Basis.IDENTITY,transform.origin+soil.position))
+		cap_transforms.append(Transform3D(Basis.IDENTITY,transform.origin+grass_cap.position))
+	plant_batch(soil.mesh,soil_transforms,soil.material_override)
+	plant_batch(grass_cap.mesh,cap_transforms,grass_cap.material_override)
+	block.free()
+	var grass := MeadowGrass.instantiate() as Node3D
+	var blade_a := grass.get_node("BladeA") as MeshInstance3D
+	var blade_b := grass.get_node("BladeB") as MeshInstance3D
+	var blade_c := grass.get_node("BladeC") as MeshInstance3D
+	var blades_a: Array[Transform3D] = []
+	var blades_b: Array[Transform3D] = []
+	var blades_c: Array[Transform3D] = []
+	for transform in meadow_blocks:
+		var cell := Vector2i(roundi(transform.origin.x),roundi(transform.origin.z))
+		if posmod(cell.x*3+cell.y*5,5) != 0:
+			continue
+		blades_a.append(Transform3D(Basis.IDENTITY,transform.origin+blade_a.position))
+		blades_b.append(Transform3D(Basis.IDENTITY,transform.origin+blade_b.position))
+		blades_c.append(Transform3D(Basis.IDENTITY,transform.origin+blade_c.position))
+	plant_batch(blade_a.mesh,blades_a,blade_a.material_override)
+	plant_batch(blade_b.mesh,blades_b,blade_b.material_override)
+	plant_batch(blade_c.mesh,blades_c,blade_c.material_override)
+	grass.free()
+
+func build_voxel_flower(at: Vector3) -> void:
+	voxel_box(at+Vector3.UP*0.5,Color("#4f9145"))
+	voxel_box(at+Vector3.UP*1.5,Color("#edb847"))
+	for offset in [Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
+		voxel_box(at+Vector3.UP*1.5+offset,Color("#fff0b0"))
+
+func voxel_box(center: Vector3, tint: Color) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE*VOXEL_SIZE
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.roughness = 1.0
+	mesh.material = material
+	instance.mesh = mesh
+	instance.position = center
+	add_child(instance)
+	return instance
+
+func build_voxel_tree(at: Vector3, blossom: bool) -> void:
+	for height in 2:
+		voxel_box(at+Vector3.UP*(float(height)+0.5),Color("#75513d"))
+	var leaf_tint := Color("#e88f9d") if blossom else Color("#478b58")
+	for offset in [Vector3.ZERO,Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
+		voxel_box(at+Vector3.UP*2.5+offset,leaf_tint)
+	voxel_box(at+Vector3.UP*3.5,leaf_tint)
+
+func plant_voxels(transforms: Array[Transform3D], dimensions: Vector3, tint: Color) -> void:
+	if transforms.is_empty():
+		return
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.roughness = 1.0
+	mesh.material = material
+	plant_batch(mesh,transforms)
 
 func plant_batch(asset: Mesh, transforms: Array[Transform3D], paint: Material = null) -> void:
 	if transforms.is_empty():
@@ -121,37 +193,69 @@ func place_mesh(asset: Mesh, origin: Vector3, size: Vector3) -> MeshInstance3D:
 	return instance
 
 func create_shore_mesh(middle: float, phase: float) -> ArrayMesh:
-	var vertices := PackedVector3Array()
-	var indices := PackedInt32Array()
-	var row_width := SHORE_GRID+1
 	terrain_middle = middle
+	var row_width := SHORE_GRID+1
 	terrain_heights.resize(row_width*row_width)
 	for z_index in row_width:
 		for x_index in row_width:
 			var world_x := float(x_index)/SHORE_GRID*100.0-50.0
 			var world_z := float(z_index)/SHORE_GRID*100.0-50.0+middle
-			var height := terrain_height_formula(world_x,world_z,phase)
-			terrain_heights[z_index*row_width+x_index] = height
-			vertices.append(Vector3(float(x_index)/SHORE_GRID-0.5,height,float(z_index)/SHORE_GRID-0.5))
+			terrain_heights[z_index*row_width+x_index] = snappedf(terrain_height_formula(world_x,world_z,phase),TERRAIN_STEP)
+	var cells := PackedFloat32Array()
+	cells.resize(SHORE_GRID*SHORE_GRID)
 	for z_index in SHORE_GRID:
 		for x_index in SHORE_GRID:
-			var a := z_index*row_width+x_index
-			var b := a+1
-			var c := a+row_width
-			var d := c+1
-			indices.append(a)
-			indices.append(c)
-			indices.append(b)
-			indices.append(b)
-			indices.append(c)
-			indices.append(d)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var terrain := ArrayMesh.new()
-	terrain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	return terrain
+			var h := (terrain_heights[z_index*row_width+x_index]+terrain_heights[z_index*row_width+x_index+1]+terrain_heights[(z_index+1)*row_width+x_index]+terrain_heights[(z_index+1)*row_width+x_index+1])*0.25
+			cells[z_index*SHORE_GRID+x_index] = snappedf(h,TERRAIN_STEP)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z_index in SHORE_GRID:
+		for x_index in SHORE_GRID:
+			var x0 := float(x_index)*100.0/SHORE_GRID-50.0
+			var x1 := x0+100.0/SHORE_GRID
+			var z0 := float(z_index)*100.0/SHORE_GRID-50.0
+			var z1 := z0+100.0/SHORE_GRID
+			var h := cells[z_index*SHORE_GRID+x_index]
+			var world_x := (x0+x1)*0.5
+			var world_z := (z0+z1)*0.5+middle
+			var shore_left := -8.8+2.7*sin(world_z*0.21+phase)+0.9*cos(world_z*0.46)
+			var shore_right := 10.8+3.4*cos(world_z*0.16-phase)
+			var land_depth := maxf(shore_left-world_x,world_x-shore_right)
+			var grass_block := land_depth > 1.2
+			if grass_block:
+				meadow_blocks.append(Transform3D(Basis.IDENTITY,Vector3(world_x,h-0.5,z0+0.5)))
+			else:
+				voxel_quad(surface,Vector3(x0,h,z0),Vector3(x0,h,z1),Vector3(x1,h,z0),Vector3(x1,h,z1))
+			var bottom := -12.0
+			var left_h := cells[z_index*SHORE_GRID+x_index-1] if x_index > 0 else bottom
+			var right_h := cells[z_index*SHORE_GRID+x_index+1] if x_index < SHORE_GRID-1 else bottom
+			var back_h := cells[(z_index-1)*SHORE_GRID+x_index] if z_index > 0 else bottom
+			var front_h := cells[(z_index+1)*SHORE_GRID+x_index] if z_index < SHORE_GRID-1 else bottom
+			var wall_top := h-1.0 if grass_block else h
+			for block_y in range(floori(left_h),floori(wall_top)):
+				voxel_quad(surface,Vector3(x0,float(block_y),z0),Vector3(x0,float(block_y+1),z0),Vector3(x0,float(block_y),z1),Vector3(x0,float(block_y+1),z1))
+			for block_y in range(floori(right_h),floori(wall_top)):
+				voxel_quad(surface,Vector3(x1,float(block_y),z0),Vector3(x1,float(block_y),z1),Vector3(x1,float(block_y+1),z0),Vector3(x1,float(block_y+1),z1))
+			for block_y in range(floori(back_h),floori(wall_top)):
+				voxel_quad(surface,Vector3(x0,float(block_y),z0),Vector3(x1,float(block_y),z0),Vector3(x0,float(block_y+1),z0),Vector3(x1,float(block_y+1),z0))
+			for block_y in range(floori(front_h),floori(wall_top)):
+				voxel_quad(surface,Vector3(x0,float(block_y),z1),Vector3(x0,float(block_y+1),z1),Vector3(x1,float(block_y),z1),Vector3(x1,float(block_y+1),z1))
+	surface.generate_normals()
+	return surface.commit()
+
+func voxel_quad(surface: SurfaceTool, bottom_left: Vector3, top_left: Vector3, bottom_right: Vector3, top_right: Vector3) -> void:
+	surface.set_uv(Vector2.ZERO)
+	surface.add_vertex(bottom_left)
+	surface.set_uv(Vector2(0,1))
+	surface.add_vertex(top_left)
+	surface.set_uv(Vector2(1,0))
+	surface.add_vertex(bottom_right)
+	surface.set_uv(Vector2(1,0))
+	surface.add_vertex(bottom_right)
+	surface.set_uv(Vector2(0,1))
+	surface.add_vertex(top_left)
+	surface.set_uv(Vector2.ONE)
+	surface.add_vertex(top_right)
 
 func terrain_height_at(world_x: float, world_z: float, phase: float) -> float:
 	if terrain_heights.is_empty():

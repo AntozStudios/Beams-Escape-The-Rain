@@ -1,0 +1,35 @@
+[gd_scene load_steps=6 format=3]
+
+[sub_resource type="StandardMaterial3D" id="GrassBladeMaterial"]
+albedo_color = Color(0.22, 0.48, 0.2, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="GrassBladeLightMaterial"]
+albedo_color = Color(0.35, 0.62, 0.26, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="GrassBladeA"]
+material = SubResource("GrassBladeMaterial")
+size = Vector3(0.2, 0.45, 0.2)
+
+[sub_resource type="BoxMesh" id="GrassBladeB"]
+material = SubResource("GrassBladeLightMaterial")
+size = Vector3(0.2, 0.6, 0.2)
+
+[sub_resource type="BoxMesh" id="GrassBladeC"]
+material = SubResource("GrassBladeMaterial")
+size = Vector3(0.2, 0.35, 0.2)
+
+[node name="MeadowGrass" type="Node3D"]
+
+[node name="BladeA" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.225, 0)
+mesh = SubResource("GrassBladeA")
+
+[node name="BladeB" type="MeshInstance3D" parent="."]
+position = Vector3(0.18, 0.3, -0.1)
+mesh = SubResource("GrassBladeB")
+
+[node name="BladeC" type="MeshInstance3D" parent="."]
+position = Vector3(-0.18, 0.175, 0.12)
+mesh = SubResource("GrassBladeC")

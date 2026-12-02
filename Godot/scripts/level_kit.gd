@@ -28,6 +28,7 @@ enum Piece {
 	TIMBER_BRIDGE,
 	TREE_BLOSSOM,
 	TREE_SAGE,
+	SKY_CITADEL,
 	VENT,
 	VENT_ROTOR,
 }
@@ -59,6 +60,7 @@ const CATALOG := {
 	Piece.TIMBER_BRIDGE: {"mesh": preload("res://art/models/timber_footbridge.obj"), "role": Role.WALKWAY, "bounds": Vector3(0.97,0.2,0.99), "origin_y": -0.2, "top_y": 0.0},
 	Piece.TREE_BLOSSOM: {"mesh": preload("res://art/models/tree_blossom.obj"), "role": Role.ENVIRONMENT, "bounds": Vector3(1.05,1.71,0.95), "origin_y": 0.0, "top_y": 1.71},
 	Piece.TREE_SAGE: {"mesh": preload("res://art/models/tree_sage.obj"), "role": Role.ENVIRONMENT, "bounds": Vector3(1.05,1.71,0.95), "origin_y": 0.0, "top_y": 1.71},
+	Piece.SKY_CITADEL: {"mesh": preload("res://art/models/sky_citadel.obj"), "role": Role.ENVIRONMENT, "bounds": Vector3(9.0,12.0,9.0), "origin_y": 0.0, "top_y": 12.0},
 	Piece.VENT: {"mesh": preload("res://art/models/vent.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.88,0.22,0.88), "origin_y": -0.14, "top_y": 0.09},
 	Piece.VENT_ROTOR: {"mesh": preload("res://art/models/vent_rotor.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.69,0.09,0.69), "origin_y": 0.014, "top_y": 0.088},
 }

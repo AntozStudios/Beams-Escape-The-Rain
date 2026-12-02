@@ -1,8 +1,8 @@
 extends RefCounted
 
-enum { CLASSIC, EARTH }
+enum { CLASSIC, EARTH, SKY_TOWER }
 const RAIN_RED := Color("#c64052")
-const NAMES := ["Mechanik-Test"]
+const NAMES := ["Mechanik-Test", "Erde", "Himmelsruinen"]
 const MAX_LEVELS := 1
 const INITIAL_UNLOCKED_LEVELS := 1
 const COLORS := [Color("#e9bd83"), Color("#76c5c0"), Color("#94be98")]
@@ -10,6 +10,8 @@ const VentBlock := preload("res://scripts/vent.gd")
 const TEST_LENGTH := 30
 const TEST_CENTERS := [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 const TEST_HEIGHTS := [0,0,0,0,1,1,1,1,2,2,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+const SKY_CENTERS := [0,0,1,2,3,3,2,1,0,-1,-2,-3,-3,-2,-1,0,1,2,3,2,1,0,-1,-2,-2,-1,0,1,2,2]
+const SKY_HEIGHTS := [0,0,0,1,1,2,2,3,3,4,4,4,3,3,2,2,1,1,2,2,3,3,2,2,1,1,0,0,0,0]
 
 # Each row is one terrace. Adjacent centres differ by at most one tile,
 # leaving a shared crossing between their three-tile-wide platforms.
@@ -21,7 +23,7 @@ var heights := PackedInt32Array()
 var surfaces := PackedInt32Array()
 var fan_launches: Array[Dictionary] = []
 
-func generate(_world: int, number: int) -> bool:
+func generate(world: int, number: int) -> bool:
 	centers.clear()
 	heights.clear()
 	surfaces.clear()
@@ -30,6 +32,13 @@ func generate(_world: int, number: int) -> bool:
 	has_pallet = false
 	if number != 1:
 		return false
+	if world == SKY_TOWER:
+		centers.append_array(SKY_CENTERS)
+		heights.append_array(SKY_HEIGHTS)
+		surfaces.resize(SKY_CENTERS.size())
+		surfaces.fill(2)
+		lift_row = 17
+		return true
 	# One authored mechanics course. Each row and elevation is explicit so the
 	# course stays stable while new blocks and interactions are prototyped.
 	centers.append_array(TEST_CENTERS)

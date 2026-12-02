@@ -333,6 +333,7 @@ func sign_out() -> void:
 
 func more() -> void:
 	panel("")
+	button(content,"Eden und Erde",func(): get_tree().change_scene_to_file("res://puzzles/puzzles.tscn"))
 	for title: String in LINKS:
 		button(content,title,OS.shell_open.bind(LINKS[title]))
 	exit_button(account)
