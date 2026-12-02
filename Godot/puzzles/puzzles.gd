@@ -15,8 +15,10 @@ var slime: Node3D
 var crate: Node3D
 var gate: Node3D
 var plate: MeshInstance3D
+var route: Array = []
 var movement: Tween
 var camera := Camera3D.new()
+var sun := DirectionalLight3D.new()
 var environment := Environment.new()
 var title: Label
 var hint: Label
@@ -36,16 +38,30 @@ func _ready() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	environment.background_mode = Environment.BG_COLOR
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	environment.tonemap_exposure = 0.9
+	environment.glow_enabled = false
+	environment.glow_intensity = 0.18
+	environment.glow_strength = 0.45
+	environment.glow_bloom = 0.06
+	environment.glow_hdr_threshold = 1.35
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 1.04
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#fff1dc")
 	environment.ambient_light_energy = 0.75
 	add_child(world)
-	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-58, -35, 0)
 	sun.light_color = Color("#fff1d2")
 	sun.light_energy = 0.95
 	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_bias = 0.08
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_blur = 1.0
+	sun.directional_shadow_max_distance = 32.0
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.current = true
@@ -97,19 +113,9 @@ func build_interface() -> void:
 	bottom.offset_bottom = -18
 	status = label(bottom, 16)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var controls := HBoxContainer.new()
-	controls.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_child(controls)
-	for index in Board.DIRECTIONS.size():
-		var direction: Vector2i = Board.DIRECTIONS[index]
-		button(controls, ["↘", "↙", "↖", "↗"][index], move.bind(direction))
 	var pages := HBoxContainer.new()
 	pages.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_child(pages)
-	button(pages, "Klassisches Spiel", func():
-		music.stop()
-		get_tree().change_scene_to_file("res://main.tscn")
-	)
 	next_button = button(pages, "Weiter", advance)
 
 func label(parent: Control, font_size: int) -> Label:
@@ -138,6 +144,7 @@ func select_level(index: int) -> void:
 		index -= count
 
 func load_level(world: int, level: int) -> void:
+	route.clear()
 	if movement != null and movement.is_valid():
 		movement.kill()
 	if stage != null:
@@ -156,7 +163,7 @@ func load_level(world: int, level: int) -> void:
 		selection += Campaign.WORLDS[earlier].levels.size()
 	picker.select(selection)
 	title.text = "%s · %02d   %s" % [theme.name, level + 1, entry.name]
-	hint.text = "WASD / Pfeile oder Richtung antippen"
+	hint.text = "Klicke auf freie Wege. Interagiere vom Nachbarfeld."
 	status.text = "Erreiche das goldene Licht."
 	environment.background_color = Color(theme.sky)
 	stage = Node3D.new()
@@ -164,8 +171,20 @@ func load_level(world: int, level: int) -> void:
 	crate = null
 	gate = null
 	plate = null
-	for cell in board.tiles:
-		draw_tile(cell, Color(theme.stone), Color(theme.accent))
+	var garden: bool = entry.get("garden", false)
+	sun.rotation_degrees = Vector3(-46, -128, 0) if garden else Vector3(-58, -35, 0)
+	sun.light_energy = 0.34 if garden else 0.62
+	environment.ambient_light_color = Color("#d6e5ea") if garden else Color("#fff1dc")
+	environment.ambient_light_energy = 0.48 if garden else 0.56
+	if garden:
+		environment.background_color = Color("#cbded2")
+		var courtyard := preload("res://puzzles/spring_garden.gd").new()
+		stage.add_child(courtyard)
+		courtyard.build(board)
+		status.text = "Finde den Weg zur Laterne."
+	else:
+		for cell in board.tiles:
+			draw_tile(cell, Color(theme.stone), Color(theme.accent))
 	draw_slime()
 	update_objects()
 	frame_board()
@@ -178,10 +197,15 @@ func frame_board() -> void:
 		maximum.x = maxi(maximum.x, cell.x)
 		maximum.y = maxi(maximum.y, cell.y)
 	var center := Vector3(maximum.x * 0.5, 0.0, maximum.y * 0.5)
+	var garden: bool = Campaign.WORLDS[world_index].levels[level_index].get("garden", false)
+	if garden:
+		center = Vector3(3.35, 0.12, 2.12)
 	camera.position = center + Vector3(12, 12, 12)
 	camera.look_at(center)
 	var size := get_viewport().get_visible_rect().size
 	var projected_width := (maximum.x + maximum.y + 2.0) / sqrt(2.0)
+	if garden:
+		projected_width = 10.1
 	camera.size = maxf(8.5, projected_width * maxf(1.0, size.y / maxf(size.x, 1.0)) * 1.18)
 
 func point(cell: Vector2i) -> Vector3:
@@ -266,16 +290,45 @@ func update_objects() -> void:
 	if plate != null:
 		plate.position.y = 0.015 if board.gate_open(state) else 0.04
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if not event.is_pressed() or event.is_echo():
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton:
 		return
-	var key: int = event.physical_keycode
-	match key:
-		KEY_RIGHT, KEY_D: move(Vector2i.RIGHT)
-		KEY_DOWN, KEY_S: move(Vector2i.DOWN)
-		KEY_LEFT, KEY_A: move(Vector2i.LEFT)
-		KEY_UP, KEY_W: move(Vector2i.UP)
-		KEY_R: load_level(world_index, level_index)
+	if event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+		return
+	var origin := camera.project_ray_origin(event.position)
+	var ray := camera.project_ray_normal(event.position)
+	var nearest := INF
+	var player_cell: Vector2i = state[0]
+	var selected := player_cell
+	for cell: Vector2i in board.tiles:
+		var surface := point(cell)
+		var base := AABB(Vector3(cell.x - 0.49, -0.63, cell.y - 0.49), Vector3(0.98, surface.y + 0.63, 0.98))
+		var hit: Variant = base.intersects_ray(origin, ray)
+		if board.has_box and cell == state[1]:
+			var box_hit: Variant = AABB(surface + Vector3(-0.33, 0, -0.33), Vector3(0.66, 0.64, 0.66)).intersects_ray(origin, ray)
+			if box_hit != null:
+				hit = box_hit
+		if hit != null:
+			var distance := origin.distance_squared_to(hit)
+			if distance < nearest:
+				nearest = distance
+				selected = cell
+	if nearest == INF or finished:
+		return
+	route = board.find_path(state, selected)
+	if route.is_empty() and selected != player_cell:
+		if board.needs_direct_step(selected, state) and selected - player_cell not in Board.DIRECTIONS:
+			status.text = "Gehe zuerst auf ein Feld direkt daneben."
+		else:
+			status.text = "Dieses Feld ist nicht erreichbar."
+	elif status.text in ["Dieses Feld ist nicht erreichbar.", "Gehe zuerst auf ein Feld direkt daneben."]:
+		status.text = ""
+	follow_route()
+
+func follow_route() -> void:
+	if not finished and not route.is_empty() and (movement == null or not movement.is_running()):
+		move(route.pop_front())
+
 
 func move(direction: Vector2i) -> void:
 	if finished or (movement != null and movement.is_running()):
@@ -316,6 +369,8 @@ func on_landed() -> void:
 		var final_level: bool = world_index + 1 == Campaign.WORLDS.size() and level_index + 1 == Campaign.WORLDS[world_index].levels.size()
 		status.text = "Das Licht bleibt an." if final_level else "Das goldene Licht ist erreicht."
 		next_button.visible = not final_level
+	else:
+		follow_route.call_deferred()
 
 func advance() -> void:
 	if level_index + 1 < Campaign.WORLDS[world_index].levels.size():

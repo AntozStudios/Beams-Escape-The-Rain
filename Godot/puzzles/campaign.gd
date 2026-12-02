@@ -5,7 +5,7 @@ extends RefCounted
 # B crate, T crate plate, K latching button, G gate, F fan, P teleporter.
 const WORLDS := [
 	{"name": "Eden", "stone": "#95ad80", "sky": "#a8c2ad", "accent": "#fff0a6", "levels": [
-		{"name": "Der erste Garten", "rows": ["S....", ". X .", "....E"], "note": "Unter dem Baum war Platz für zwei. Heute ist nur eine Spur im Moos."},
+		{"name": "Der erste Garten", "garden": true, "rows": [" X", " .....", " S   ..E", " .....", " "], "note": "Unter dem Baum war Platz für zwei. Heute ist nur eine Spur im Moos."},
 		{"name": "Was die Erde trägt", "rows": ["S.BT.GE", "..... .", "X.F   a"], "note": "Wer den Garten hütet, darf sich ausruhen. Der Wind arbeitet weiter."},
 		{"name": "Die offene Pforte", "rows": ["S..KG.E", "...   .", "X.P   b"], "note": "Die Pforte war einmal von beiden Seiten beschriftet. Lesbar blieb: Geh in Frieden."},
 		{"name": "Am siebten Morgen", "rows": ["S.BT.G+2E", ".....   2", "X.P    b2"], "note": "Sieben Kerben. Unter der letzten wächst frisches Gras."},

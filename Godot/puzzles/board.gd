@@ -15,7 +15,7 @@ func _init(level: Dictionary) -> void:
 	var anchors := {}
 	var sources := {}
 	var rows: Array = level.rows
-	var raised := "2" in "".join(rows)
+	var raised: bool = "2" in "".join(rows)
 	for y in range(rows.size()):
 		var row: String = rows[y]
 		for x in range(row.length()):
@@ -63,3 +63,41 @@ func step(state: Array, direction: Vector2i) -> Array:
 
 func can_walk(from: Vector2i, to: Vector2i, state: Array) -> bool:
 	return tiles.has(to) and absf(heights[from] - heights[to]) <= 0.5 and (tiles[to] != "G" or gate_open(state))
+
+func needs_direct_step(cell: Vector2i, state: Array) -> bool:
+	return (has_box and cell == state[1]) or tiles.get(cell) in ["K", "P", "F", "E", "X"]
+
+func find_path(state: Array, target: Vector2i) -> Array:
+	var origin: Vector2i = state[0]
+	if origin == target or not tiles.has(target):
+		return []
+	var direction := target - origin
+	if direction in DIRECTIONS:
+		return [direction] if step(state, direction) != state else []
+	if needs_direct_step(target, state):
+		return []
+
+	# Search only the floor the player can cross in the current puzzle state.
+	var paths := AStar2D.new()
+	var ids := {}
+	for cell: Vector2i in tiles:
+		if cell != origin and (needs_direct_step(cell, state) or (tiles[cell] == "G" and not gate_open(state))):
+			continue
+		var id := paths.get_available_point_id()
+		ids[cell] = id
+		paths.add_point(id, Vector2(cell))
+	if not ids.has(target):
+		return []
+	for cell: Vector2i in ids:
+		for offset: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+			var neighbor := cell + offset
+			if ids.has(neighbor) and absf(heights[cell] - heights[neighbor]) <= 0.5:
+				paths.connect_points(ids[cell], ids[neighbor])
+	var route: Array = []
+	var previous := origin
+	for point in paths.get_point_path(ids[origin], ids[target]):
+		var cell := Vector2i(point)
+		if cell != previous:
+			route.append(cell - previous)
+		previous = cell
+	return route
