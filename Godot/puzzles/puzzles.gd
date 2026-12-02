@@ -167,6 +167,8 @@ func load_level(world: int, level: int) -> void:
 	picker.select(selection)
 	title.text = "%s · %02d   %s" % [theme.name, level + 1, entry.name]
 	hint.text = "Klicke auf freie Wege. Interagiere vom Nachbarfeld."
+	if world_index == 0 and level_index == 1:
+		hint.text = "Der Schalter öffnet das Tor. Finde deinen Weg dorthin."
 	status.text = "Erreiche das goldene Licht."
 	environment.background_color = Color(theme.sky)
 	stage = Node3D.new()
@@ -181,10 +183,20 @@ func load_level(world: int, level: int) -> void:
 	environment.ambient_light_energy = 0.48 if garden else 0.56
 	if garden:
 		environment.background_color = Color("#cbded2")
-		var courtyard := preload("res://puzzles/spring_garden.gd").new()
+		var courtyard: Node3D
+		if level_index == 0:
+			courtyard = preload("res://puzzles/spring_garden.gd").new()
+			status.text = "Finde den Weg zur Laterne."
+		else:
+			for cell: Vector2i in board.tiles:
+				if cell.x == 4 and board.tiles[cell] == ".":
+					continue
+				draw_tile(cell, level_stone(theme), level_accent(theme))
+			courtyard = preload("res://puzzles/eden2_garden.gd").new()
 		stage.add_child(courtyard)
 		courtyard.build(board)
-		status.text = "Finde den Weg zur Laterne."
+		if level_index == 1:
+			status.text = "Finde den Schalter und öffne das Tor."
 	else:
 		for cell in board.tiles:
 			draw_tile(cell, level_stone(theme), level_accent(theme))
@@ -362,13 +374,13 @@ func frame_board() -> void:
 	var bounds := board_bounds()
 	var center := Vector3((bounds.x + bounds.z) * 0.5, 0.0, (bounds.y + bounds.w) * 0.5)
 	var garden: bool = Campaign.WORLDS[world_index].levels[level_index].get("garden", false)
-	if garden:
+	if garden and level_index == 0:
 		center = Vector3(3.35, 0.12, 2.12)
 	camera.position = center + Vector3(12, 12, 12)
 	camera.look_at(center)
 	var size := get_viewport().get_visible_rect().size
 	var projected_width := (bounds.z - bounds.x + bounds.w - bounds.y + 2.0) / sqrt(2.0)
-	if garden:
+	if garden and level_index == 0:
 		projected_width = 10.1
 	else:
 		projected_width += 3.3

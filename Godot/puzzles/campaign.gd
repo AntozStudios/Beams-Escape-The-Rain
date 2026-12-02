@@ -6,6 +6,7 @@ extends RefCounted
 const WORLDS := [
 	{"name": "Eden", "stone": "#95ad80", "sky": "#a8c2ad", "accent": "#fff0a6", "levels": [
 		{"name": "Der erste Garten", "garden": true, "rows": [" X", " .....", " S   ..E", " .....", " "], "note": "Unter dem Baum war Platz für zwei. Heute ist nur eine Spur im Moos."},
+		{"name": "Der Gartenschlüssel", "garden": true, "rows": ["S..K.G.E", ". ....  ", ". ....  ", ".....   "], "note": "Die Inschrift am Tor ist älter als die Mauer."},
 	]},
 ]
 
