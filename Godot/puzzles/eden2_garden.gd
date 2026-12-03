@@ -11,9 +11,13 @@ func build(board) -> void:
 	block(Vector3(6.18, -0.22, 2), Vector3(3.50, 0.08, 6.35), Color("#73943e"))
 	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(4.05, -0.56, 2))
 	apply_water_animation(stream)
+	var waterfall := Kit.place(self, Kit.Piece.GARDEN_WATERFALL, Vector3(4.05, -0.49, 5.08))
+	apply_water_animation(waterfall, true)
 	# The stream empties into a shallow stone basin at the south edge.
-	block(Vector3(4.05, -0.65, 5.02), Vector3(0.70, 0.34, 0.10), WATER)
-	block(Vector3(4.05, -0.79, 5.20), Vector3(1.12, 0.10, 0.42), WATER)
+	block(Vector3(4.05, -0.65, 5.02), Vector3(0.70, 0.34, 0.10), SHADE)
+	block(Vector3(4.05, -0.79, 5.20), Vector3(1.12, 0.10, 0.42), SHADE)
+	var pool_water := Kit.place(self, Kit.Piece.GARDEN_POOL_WATER, Vector3(4.05, -0.735, 5.20))
+	apply_water_animation(pool_water)
 	block(Vector3(4.05, -0.71, 5.43), Vector3(1.42, 0.25, 0.12), TRIM)
 	for x in [3.40, 4.70]:
 		block(Vector3(x, -0.71, 5.18), Vector3(0.12, 0.25, 0.48), TRIM)

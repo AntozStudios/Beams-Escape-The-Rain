@@ -40,6 +40,13 @@ Ks 0.16 0.24 0.23
 Ns 110
 map_Kd ../textures/garden_water.png
 
+newmtl waterfall
+Kd 1 1 1
+Ka 0.08 0.18 0.17
+Ks 0.16 0.24 0.23
+Ns 110
+map_Kd ../textures/garden_water.png
+
 newmtl trim
 Kd 1 1 1
 Ka 0.18 0.16 0.12

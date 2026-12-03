@@ -43,6 +43,10 @@ func initial_state() -> Array:
 	return [start, initial_box, false]
 
 func gate_open(state: Array) -> bool:
+	if state.size() > 3:
+		for other_player: Vector2i in state[3]:
+			if tiles.get(other_player) in ["K", "G"]:
+				return true
 	return state[2] or tiles.get(state[0]) == "G" or (has_box and tiles.get(state[1]) == "T")
 
 func step(state: Array, direction: Vector2i) -> Array:
@@ -59,7 +63,8 @@ func step(state: Array, direction: Vector2i) -> Array:
 	var landing: Vector2i = links.get(to, to)
 	if has_box and landing == box:
 		return state
-	return [landing, box, tiles.get(landing) == "K"]
+	var other_players: Array = state[3] if state.size() > 3 else []
+	return [landing, box, tiles.get(landing) == "K", other_players]
 
 func can_walk(from: Vector2i, to: Vector2i, state: Array) -> bool:
 	return tiles.has(to) and absf(heights[from] - heights[to]) <= 0.5 and (tiles[to] != "G" or gate_open(state))

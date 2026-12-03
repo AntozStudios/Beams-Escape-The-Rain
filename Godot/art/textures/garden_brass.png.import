@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8oo6eaisvin"
-path="res://.godot/imported/garden_brass.png-2a3419d7a13456a1459947e8328b393b.ctex"
+path.s3tc="res://.godot/imported/garden_brass.png-2a3419d7a13456a1459947e8328b393b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/textures/garden_brass.png"
-dest_files=["res://.godot/imported/garden_brass.png-2a3419d7a13456a1459947e8328b393b.ctex"]
+dest_files=["res://.godot/imported/garden_brass.png-2a3419d7a13456a1459947e8328b393b.s3tc.ctex"]
 
 [params]
 

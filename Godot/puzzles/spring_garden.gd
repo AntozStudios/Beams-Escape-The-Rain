@@ -3,6 +3,7 @@ extends Node3D
 # Eden's spring court. World coordinates match the campaign grid.
 const Kit := preload("res://scripts/level_kit.gd")
 const WATER_SHADER := preload("res://puzzles/garden_water.gdshader")
+const WATERFALL_SHADER := preload("res://puzzles/garden_waterfall.gdshader")
 const STONE := Color("#dcbf98")
 const TRIM := Color("#e2ccaa")
 const SHADE := Color("#a57960")
@@ -66,13 +67,14 @@ func apply_wind(node: Node) -> void:
 				mesh_node.set_surface_override_material(surface,wind)
 		apply_wind(child)
 
-func apply_water_animation(instance: MeshInstance3D) -> void:
+func apply_water_animation(instance: MeshInstance3D, waterfall := false) -> void:
 	for surface in instance.mesh.get_surface_count():
 		var source := instance.get_active_material(surface) as StandardMaterial3D
 		if source == null or source.albedo_texture == null or not source.albedo_texture.resource_path.contains("garden_water"):
 			continue
 		var animated := ShaderMaterial.new()
-		animated.shader = WATER_SHADER
+		var falling_water: bool = waterfall or source.resource_name.to_lower().contains("waterfall")
+		animated.shader = WATERFALL_SHADER if falling_water else WATER_SHADER
 		animated.set_shader_parameter("albedo_texture", source.albedo_texture)
 		instance.set_surface_override_material(surface, animated)
 
@@ -86,9 +88,13 @@ func build(board) -> void:
 		block(Vector3(x, -0.22, 2), Vector3(3.28, 0.08, 6.35), Color("#73943e"))
 	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(3, -0.55, 2))
 	apply_water_animation(stream)
+	var waterfall := Kit.place(self, Kit.Piece.GARDEN_WATERFALL, Vector3(3, -0.49, 5.015))
+	apply_water_animation(waterfall, true)
 	# At the outfall the stream drops into a stone collecting basin.
-	block(Vector3(3, -0.65, 4.95), Vector3(0.72, 0.36, 0.08), WATER)
-	block(Vector3(3, -0.79, 5.12), Vector3(1.25, 0.10, 0.48), WATER)
+	block(Vector3(3, -0.65, 4.95), Vector3(0.72, 0.36, 0.08), SHADE)
+	block(Vector3(3, -0.79, 5.12), Vector3(1.25, 0.10, 0.48), SHADE)
+	var pool_water := Kit.place(self, Kit.Piece.GARDEN_POOL_WATER, Vector3(3, -0.735, 5.12))
+	apply_water_animation(pool_water)
 	block(Vector3(3, -0.71, 5.4), Vector3(1.45, 0.25, 0.12), TRIM)
 	for x in [2.33, 3.67]:
 		block(Vector3(x, -0.71, 5.15), Vector3(0.12, 0.25, 0.5), TRIM)
@@ -104,8 +110,16 @@ func build(board) -> void:
 		else:
 			block(at - Vector3.UP*(y+0.18)/2, Vector3(0.982, y+0.18, 0.982), TRIM if (cell.x+cell.y)%3 else STONE)
 	# The spring shrine is a textured, reusable OBJ with its own inset water bowl.
-	var shrine := Kit.place(self, Kit.Piece.SPRING_SHRINE, Vector3(3, -0.18, -0.90))
-	apply_water_animation(shrine)
+	var shrine_at := Vector3(3, -0.18, -0.90)
+	Kit.place(self, Kit.Piece.SPRING_SHRINE, shrine_at)
+	var spring_water := Kit.place(self, Kit.Piece.GARDEN_WELL_WATER, shrine_at)
+	for surface in spring_water.mesh.get_surface_count():
+		var source := spring_water.get_active_material(surface) as StandardMaterial3D
+		if source == null:
+			continue
+		var still := source.duplicate() as StandardMaterial3D
+		still.roughness = 0.3
+		spring_water.set_surface_override_material(surface, still)
 	for z in [-0.05,1.9,3.8,4.7]:
 		block(Vector3(3.12,-0.465,z),Vector3(0.20,0.013,0.035),Color("#8ad8bf"))
 	for entry in [[5.5,-0.6,1.13]]:
@@ -131,6 +145,9 @@ func plant_banks(board) -> void:
 			for row in range(67):
 				var x: float = bank_x - 1.59 + (column + rng.randf()) * 3.18 / 35
 				var z := -1.12 + (row + rng.randf()) * 6.24 / 67
+				var overlaps_shrine := absf(x - 3.0) < 1.08 and z > -1.75 and z < -0.05
+				if overlaps_shrine:
+					continue
 				if board.tiles.has(Vector2i(roundi(x),roundi(z))):
 					continue
 				var at := Vector3(x,-0.18,z)

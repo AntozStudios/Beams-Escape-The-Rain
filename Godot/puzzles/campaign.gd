@@ -5,8 +5,8 @@ extends RefCounted
 # B crate, T crate plate, K hold switch, G gate, F fan, P teleporter.
 const WORLDS := [
 	{"name": "Eden", "stone": "#95ad80", "sky": "#a8c2ad", "accent": "#fff0a6", "levels": [
-		{"name": "Der erste Garten", "garden": true, "rows": [" X", " .....", " S   ..E", " .....", " "], "note": "Unter dem Baum war Platz für zwei. Heute ist nur eine Spur im Moos."},
-		{"name": "Der Gartenschlüssel", "garden": true, "rows": ["S..KG..E", ". ..    ", ". ..    ", "...     "], "note": "Die Inschrift am Tor ist älter als die Mauer."},
+		{"name": "Der erste Garten", "garden": true, "sky": "#f2cbb1", "sky_top": "#e9a29e", "sky_horizon": "#f2cbb1", "sky_bottom": "#786987", "rows": [" X", " .....", " S   ..E", " .....", " "], "note": "Unter dem Baum war Platz für zwei. Heute ist nur eine Spur im Moos."},
+		{"name": "Der Gartenschlüssel", "garden": true, "sky": "#d8c4dd", "sky_top": "#a9b9e2", "sky_horizon": "#e8c5d8", "sky_bottom": "#667f9d", "rows": ["S..KG..E", ". ..    ", ". ..    ", "...     "], "note": "Die Inschrift am Tor ist älter als die Mauer."},
 	]},
 ]
 

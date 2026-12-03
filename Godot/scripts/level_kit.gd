@@ -36,6 +36,9 @@ enum Piece {
 	GARDEN_LANTERN,
 	GARDEN_STREAM,
 	SPRING_SHRINE,
+	GARDEN_WATERFALL,
+	GARDEN_WELL_WATER,
+	GARDEN_POOL_WATER,
 }
 
 enum Role { WALKWAY, STRUCTURE, MECHANISM, PICKUP, ENVIRONMENT, WATER }
@@ -73,6 +76,9 @@ const CATALOG := {
 	Piece.GARDEN_LANTERN: {"mesh": preload("res://art/models/garden_lantern.obj"), "role": Role.ENVIRONMENT, "bounds": Vector3(0.42,1.13,0.42), "origin_y": 0.0, "top_y": 1.13},
 	Piece.GARDEN_STREAM: {"mesh": preload("res://art/models/garden_stream.obj"), "role": Role.WATER, "bounds": Vector3(0.96,0.30,6.20), "origin_y": -0.14, "top_y": 0.16},
 	Piece.SPRING_SHRINE: {"mesh": preload("res://art/models/spring_shrine.obj"), "role": Role.STRUCTURE, "bounds": Vector3(1.84,2.48,1.38), "origin_y": -0.18, "top_y": 2.30},
+	Piece.GARDEN_WATERFALL: {"mesh": preload("res://art/models/garden_waterfall.obj"), "role": Role.WATER, "bounds": Vector3(0.58,0.27,0.04), "origin_y": -0.27, "top_y": 0.0},
+	Piece.GARDEN_WELL_WATER: {"mesh": preload("res://art/models/garden_well_water.obj"), "role": Role.WATER, "bounds": Vector3(0.784,0.004,0.784), "origin_y": -0.603, "top_y": 0.0},
+	Piece.GARDEN_POOL_WATER: {"mesh": preload("res://art/models/garden_pool_water.obj"), "role": Role.WATER, "bounds": Vector3(1.08,0.004,0.34), "origin_y": 0.0, "top_y": 0.0},
 }
 
 static func definition(piece: int) -> Dictionary:
