@@ -6,7 +6,6 @@ const Kit := preload("res://scripts/level_kit.gd")
 const Section := preload("res://scripts/section.gd")
 const PlayerProfile := preload("res://scripts/profile.gd")
 const Vent := preload("res://scripts/vent.gd")
-const PROFILE := "user://puzzle_campaign.cfg"
 const CUBE_ROLL_TIME := 90.0 / 800.0
 
 var world_index := 0
@@ -43,22 +42,18 @@ var sun := DirectionalLight3D.new()
 var environment := Environment.new()
 var backdrop_material := ShaderMaterial.new()
 var backdrop: MeshInstance3D
-var title: Label
-var hint: Label
-var status: Label
-var next_button: Button
-var split_button: Button
-var picker: OptionButton
+var hold_timer: Timer
+var hold_player_index := -1
+var hold_start_position := Vector2.ZERO
 var music := AudioStreamPlayer.new()
-var progress := ConfigFile.new()
 var finished := false
 
 func _ready() -> void:
-	progress.load(PROFILE)
 	music.stream = preload("res://audio/Harmony in Space.wav")
 	music.volume_db = -26.0
 	music.finished.connect(music.play)
 	add_child(music)
+	music.play()
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	environment.background_mode = Environment.BG_COLOR
@@ -99,86 +94,13 @@ func _ready() -> void:
 	backdrop_material.shader = preload("res://puzzles/level_sky.gdshader")
 	camera.add_child(backdrop)
 	backdrop.position = Vector3(0, 0, -50)
+	hold_timer = Timer.new()
+	hold_timer.one_shot = true
+	hold_timer.wait_time = 0.52
+	hold_timer.timeout.connect(on_player_hold_timeout)
+	add_child(hold_timer)
 	get_viewport().size_changed.connect(frame_board)
-	build_interface()
 	load_level(0, 0)
-
-func build_interface() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var top := VBoxContainer.new()
-	layer.add_child(top)
-	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 18
-	top.offset_right = -18
-	top.offset_top = 18
-	title = label(top, 26)
-	hint = label(top, 15)
-	var settings := HBoxContainer.new()
-	settings.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_child(settings)
-	picker = OptionButton.new()
-	picker.focus_mode = Control.FOCUS_NONE
-	settings.add_child(picker)
-	for world in Campaign.WORLDS:
-		for level in world.levels:
-			picker.add_item("%s · %02d" % [world.name, world.levels.find(level) + 1])
-	picker.item_selected.connect(select_level)
-	button(settings, "Neustart", func(): load_level(world_index, level_index))
-	split_button = button(settings, "Teilen", toggle_player_split)
-	split_button.tooltip_text = "Teilt den Würfel in zwei kleinere Hälften."
-	split_button.toggle_mode = true
-	var audio := button(settings, "Musik", func():
-		progress.set_value("settings", "music", not music.playing)
-		if music.playing:
-			music.stop()
-		else:
-			music.play()
-		progress.save(PROFILE)
-	)
-	audio.toggle_mode = true
-	audio.button_pressed = progress.get_value("settings", "music", true)
-	if audio.button_pressed:
-		music.play()
-
-	var bottom := VBoxContainer.new()
-	layer.add_child(bottom)
-	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom.offset_left = 18
-	bottom.offset_right = -18
-	bottom.offset_bottom = -18
-	status = label(bottom, 16)
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var pages := HBoxContainer.new()
-	pages.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_child(pages)
-	next_button = button(pages, "Weiter", advance)
-
-func label(parent: Control, font_size: int) -> Label:
-	var item := Label.new()
-	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	item.add_theme_font_size_override("font_size", font_size)
-	item.add_theme_color_override("font_color", Color("#263638"))
-	parent.add_child(item)
-	return item
-
-func button(parent: Control, caption: String, action: Callable) -> Button:
-	var item := Button.new()
-	item.text = caption
-	item.focus_mode = Control.FOCUS_NONE
-	item.custom_minimum_size = Vector2(48, 37)
-	item.pressed.connect(action)
-	parent.add_child(item)
-	return item
-
-func select_level(index: int) -> void:
-	for world in Campaign.WORLDS.size():
-		var count: int = Campaign.WORLDS[world].levels.size()
-		if index < count:
-			load_level(world, index)
-			return
-		index -= count
 
 func load_level(world: int, level: int) -> void:
 	route.clear()
@@ -201,19 +123,8 @@ func load_level(world: int, level: int) -> void:
 	player_lamps.clear()
 	zoom_factor = 1.0
 	finished = false
-	next_button.hide()
-	split_button.set_pressed_no_signal(false)
-	split_button.text = "Teilen"
-	split_button.disabled = false
-	var selection := level
-	for earlier in world:
-		selection += Campaign.WORLDS[earlier].levels.size()
-	picker.select(selection)
-	title.text = "%s · %02d   %s" % [theme.name, level + 1, entry.name]
-	hint.text = "Linksklick: gehen · Rechts ziehen: drehen · Mausrad: zoomen."
-	if world_index == 0 and level_index == 1:
-		hint.text = "Schalter öffnet das Tor · Rechts ziehen: drehen · Mausrad: zoomen."
-	status.text = "Erreiche das goldene Licht."
+	hold_timer.stop()
+	hold_player_index = -1
 	backdrop_material.set_shader_parameter("top_color", Color(entry.get("sky_top", theme.sky)))
 	backdrop_material.set_shader_parameter("horizon_color", Color(entry.get("sky_horizon", theme.sky)))
 	backdrop_material.set_shader_parameter("bottom_color", Color(entry.get("sky_bottom", Color(theme.sky).darkened(0.38))))
@@ -241,7 +152,6 @@ func load_level(world: int, level: int) -> void:
 		var courtyard: Node3D
 		if level_index == 0:
 			courtyard = preload("res://puzzles/spring_garden.gd").new()
-			status.text = "Finde den Weg zur Laterne."
 		else:
 			for cell: Vector2i in board.tiles:
 				if cell.x == 4 and board.tiles[cell] == ".":
@@ -250,8 +160,6 @@ func load_level(world: int, level: int) -> void:
 			courtyard = preload("res://puzzles/eden2_garden.gd").new()
 		stage.add_child(courtyard)
 		courtyard.build(board)
-		if level_index == 1:
-			status.text = "Finde den Schalter und öffne das Tor."
 	else:
 		for cell in board.tiles:
 			draw_tile(cell, level_stone(theme), level_accent(theme))
@@ -562,21 +470,12 @@ func set_cube_glow(cube: MeshInstance3D, color: Color) -> void:
 		material.emission_enabled = true
 		material.emission = color
 
-func toggle_player_split() -> void:
-	if slime == null or finished or (movement != null and movement.is_running()) or (split_transition != null and split_transition.is_running()):
-		split_button.set_pressed_no_signal(split_active)
-		return
-	set_player_split(split_button.button_pressed)
-
 func set_player_split(enabled: bool) -> void:
 	if enabled == split_active:
 		return
 	if not enabled and player_positions.size() == 2 and player_positions[0] != player_positions[1]:
-		status.text = "Führe beide Hälften auf dasselbe Feld, um sie zu verbinden."
-		split_button.set_pressed_no_signal(true)
 		return
 	split_active = enabled
-	split_button.text = "Verbinden" if enabled else "Teilen"
 	var color := PlayerProfile.new().color("playerSkin", 0)
 	if enabled:
 		player_positions = [state[0], state[0]]
@@ -617,6 +516,10 @@ func set_player_split(enabled: bool) -> void:
 			split_companion = null
 			player_positions = [player_positions[0]]
 			player_lamps.resize(1)
+			active_player_index = 0
+			state = make_player_state(0)
+			update_active_indicator()
+			update_objects()
 		)
 	update_active_indicator()
 	state = make_player_state(active_player_index)
@@ -634,7 +537,16 @@ func active_player_root() -> Node3D:
 
 func update_active_indicator() -> void:
 	for index in player_lamps.size():
-		player_lamps[index].light_energy = 1.47 if index == active_player_index else 0.65
+		player_lamps[index].light_energy = 1.47 if index == active_player_index else 0.0
+	set_cube_lit(slime, active_player_index == 0)
+	set_cube_lit(split_companion, split_active and active_player_index == 1)
+
+func set_cube_lit(cube: MeshInstance3D, lit: bool) -> void:
+	if cube == null:
+		return
+	var material := cube.mesh.surface_get_material(0) as StandardMaterial3D
+	if material != null:
+		material.emission_energy_multiplier = 1.0 if lit else 0.0
 
 func update_split_formation() -> void:
 	if not split_active or split_root == null:
@@ -667,10 +579,14 @@ func update_objects() -> void:
 		plate.position.y = 0.015 if board.gate_open(state) else 0.04
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and orbit_dragging:
-		camera_yaw -= event.relative.x * 0.008
-		camera_pitch = clampf(camera_pitch + event.relative.y * 0.006, 0.18, 1.12)
-		position_camera()
+	if event is InputEventMouseMotion:
+		if orbit_dragging:
+			camera_yaw -= event.relative.x * 0.008
+			camera_pitch = clampf(camera_pitch + event.relative.y * 0.006, 0.18, 1.12)
+			position_camera()
+		if hold_player_index >= 0 and event.position.distance_to(hold_start_position) > 16.0:
+			hold_timer.stop()
+			hold_player_index = -1
 		return
 	if not event is InputEventMouseButton:
 		return
@@ -682,34 +598,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			zoom_factor = clampf(zoom_factor * (0.88 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.14), 0.55, 1.8)
 			frame_board()
 		return
-	if event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+	if event.button_index != MOUSE_BUTTON_LEFT:
 		return
-	if finished or (movement != null and movement.is_running()):
+	if not event.pressed:
+		if hold_player_index >= 0:
+			hold_timer.stop()
+			hold_player_index = -1
 		return
-	var origin := camera.project_ray_origin(event.position)
-	var ray := camera.project_ray_normal(event.position)
-	if split_active:
-		var nearest_player := INF
-		var clicked_player := -1
-		for index in 2:
-			var cube := slime if index == 0 else split_companion
-			if cube == null:
-				continue
-			var center := cube.global_position
-			var hit: Variant = AABB(center - Vector3.ONE * 0.28, Vector3.ONE * 0.56).intersects_ray(origin, ray)
-			if hit != null:
-				var distance := origin.distance_squared_to(hit)
-				if distance < nearest_player:
-					nearest_player = distance
-					clicked_player = index
-		if clicked_player >= 0:
+	if finished:
+		advance()
+		return
+	if (movement != null and movement.is_running()) or (split_transition != null and split_transition.is_running()):
+		return
+	var clicked_player := player_at(event.position)
+	if clicked_player >= 0:
+		if split_active:
 			active_player_index = clicked_player
 			route.clear()
 			state = make_player_state(active_player_index)
 			update_active_indicator()
-			status.text = "Hälfte %d ausgewählt · Klicke ein erreichbares Feld." % (active_player_index + 1)
 			update_objects()
-			return
+		hold_player_index = clicked_player
+		hold_start_position = event.position
+		hold_timer.start()
+		return
+	var origin := camera.project_ray_origin(event.position)
+	var ray := camera.project_ray_normal(event.position)
 	var nearest := INF
 	var player_cell: Vector2i = player_positions[active_player_index]
 	var selected := player_cell
@@ -729,14 +643,37 @@ func _unhandled_input(event: InputEvent) -> void:
 	if nearest == INF or finished:
 		return
 	route = board.find_path(state, selected)
-	if route.is_empty() and selected != player_cell:
-		if board.needs_direct_step(selected, state) and selected - player_cell not in Board.DIRECTIONS:
-			status.text = "Gehe zuerst auf ein Feld direkt daneben."
-		else:
-			status.text = "Dieses Feld ist nicht erreichbar."
-	elif status.text in ["Dieses Feld ist nicht erreichbar.", "Gehe zuerst auf ein Feld direkt daneben."]:
-		status.text = ""
 	follow_route()
+
+func player_at(screen_position: Vector2) -> int:
+	if slime == null:
+		return -1
+	var origin := camera.project_ray_origin(screen_position)
+	var ray := camera.project_ray_normal(screen_position)
+	var nearest := INF
+	var selected := -1
+	var count := 2 if split_active else 1
+	for index in count:
+		var cube := slime if index == 0 else split_companion
+		if cube == null:
+			continue
+		var half_size := 0.28 if split_active else 0.53
+		var center := cube.global_position
+		var hit: Variant = AABB(center - Vector3.ONE * half_size, Vector3.ONE * half_size * 2.0).intersects_ray(origin, ray)
+		if hit != null:
+			var distance := origin.distance_squared_to(hit)
+			if distance < nearest:
+				nearest = distance
+				selected = index
+	return selected
+
+func on_player_hold_timeout() -> void:
+	if hold_player_index < 0 or finished or (movement != null and movement.is_running()):
+		return
+	if split_active:
+		set_player_split(false)
+	else:
+		set_player_split(true)
 
 func follow_route() -> void:
 	if not finished and not route.is_empty() and (movement == null or not movement.is_running()):
@@ -777,17 +714,9 @@ func on_landed() -> void:
 		update_split_formation()
 	else:
 		player_root.transform = Transform3D(Basis.IDENTITY, point(cell) + Vector3.UP * 0.5)
-	if board.tiles[cell] == "X":
-		status.text = Campaign.WORLDS[world_index].levels[level_index].note
 	var both_at_exit := not split_active or player_positions[0] == board.exit and player_positions[1] == board.exit
 	if cell == board.exit and both_at_exit:
 		finished = true
-		var final_level: bool = world_index + 1 == Campaign.WORLDS.size() and level_index + 1 == Campaign.WORLDS[world_index].levels.size()
-		status.text = "Das Licht bleibt an." if final_level else "Das goldene Licht ist erreicht."
-		next_button.visible = not final_level
-		split_button.disabled = true
-	elif cell == board.exit and split_active:
-		status.text = "Bringe beide Hälften zum Licht."
 	else:
 		state = make_player_state(active_player_index)
 		update_objects()
@@ -798,3 +727,5 @@ func advance() -> void:
 		load_level(world_index, level_index + 1)
 	elif world_index + 1 < Campaign.WORLDS.size():
 		load_level(world_index + 1, 0)
+	else:
+		load_level(0, 0)
