@@ -37,6 +37,7 @@ var camera_yaw := PI / 4.0
 var camera_pitch := atan(1.0 / sqrt(2.0))
 var camera_orbit_distance := 20.78
 var zoom_factor := 1.0
+var initial_view_width := 0.0
 var orbit_dragging := false
 var sun := DirectionalLight3D.new()
 var environment := Environment.new()
@@ -45,6 +46,9 @@ var backdrop: MeshInstance3D
 var hold_timer: Timer
 var hold_player_index := -1
 var hold_start_position := Vector2.ZERO
+const NO_CELL := Vector2i(-1, -1)
+var hover_ring := MeshInstance3D.new()
+var context_option: PanelContainer
 var music := AudioStreamPlayer.new()
 var finished := false
 
@@ -100,6 +104,26 @@ func _ready() -> void:
 	hold_timer.timeout.connect(on_player_hold_timeout)
 	add_child(hold_timer)
 	get_viewport().size_changed.connect(frame_board)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE
+	var rim := ShaderMaterial.new()
+	rim.shader = preload("res://puzzles/hover_ring.gdshader")
+	hover_ring.mesh = plane
+	hover_ring.material_override = rim
+	var outline := MeshInstance3D.new()
+	outline.mesh = preload("res://art/models/field_outline.obj")
+	var porcelain := StandardMaterial3D.new()
+	porcelain.albedo_color = Color.WHITE
+	porcelain.roughness = 0.55
+	porcelain.emission_enabled = true
+	porcelain.emission = Color.WHITE
+	porcelain.emission_energy_multiplier = 0.42
+	outline.material_override = porcelain
+	outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hover_ring.add_child(outline)
+	hover_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hover_ring.hide()
+	add_child(hover_ring)
 	load_level(0, 0)
 
 func load_level(world: int, level: int) -> void:
@@ -111,6 +135,7 @@ func load_level(world: int, level: int) -> void:
 	if stage != null:
 		stage.hide()
 		stage.queue_free()
+	context_option = null
 	world_index = world
 	level_index = level
 	var theme: Dictionary = Campaign.WORLDS[world]
@@ -121,7 +146,6 @@ func load_level(world: int, level: int) -> void:
 	player_positions = [board.start]
 	active_player_index = 0
 	player_lamps.clear()
-	zoom_factor = 1.0
 	finished = false
 	hold_timer.stop()
 	hold_player_index = -1
@@ -341,12 +365,9 @@ func frame_board() -> void:
 		center = Vector3(3.35, 0.12, 2.12)
 	camera_target = center
 	var size := get_viewport().get_visible_rect().size
-	var projected_width := (bounds.z - bounds.x + bounds.w - bounds.y + 2.0) / sqrt(2.0)
-	if garden and level_index == 0:
-		projected_width = 10.1
-	else:
-		projected_width += 3.3
-	camera.size = maxf(8.5, projected_width * maxf(1.0, size.y / maxf(size.x, 1.0)) * 1.13) * zoom_factor
+	if initial_view_width == 0.0:
+		initial_view_width = 10.1 if garden and level_index == 0 else (bounds.z - bounds.x + bounds.w - bounds.y + 2.0) / sqrt(2.0) + 3.3
+	camera.size = maxf(8.5, initial_view_width * maxf(1.0, size.y / maxf(size.x, 1.0)) * 1.13) * zoom_factor
 	var quad := backdrop.mesh as QuadMesh
 	quad.size = Vector2(camera.size * size.x / maxf(size.y, 1.0), camera.size) * 1.15
 	position_camera()
@@ -610,6 +631,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if (movement != null and movement.is_running()) or (split_transition != null and split_transition.is_running()):
 		return
+	hide_player_option()
 	var clicked_player := player_at(event.position)
 	if clicked_player >= 0:
 		if split_active:
@@ -622,11 +644,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		hold_start_position = event.position
 		hold_timer.start()
 		return
-	var origin := camera.project_ray_origin(event.position)
-	var ray := camera.project_ray_normal(event.position)
+	var selected := cell_at(event.position)
+	if selected != NO_CELL:
+		route = board.find_path(state, selected)
+		follow_route()
+
+func cell_at(screen_position: Vector2) -> Vector2i:
+	var origin := camera.project_ray_origin(screen_position)
+	var ray := camera.project_ray_normal(screen_position)
 	var nearest := INF
-	var player_cell: Vector2i = player_positions[active_player_index]
-	var selected := player_cell
+	var selected := NO_CELL
 	for cell: Vector2i in board.tiles:
 		var surface := point(cell)
 		var base := AABB(Vector3(cell.x - 0.49, -0.63, cell.y - 0.49), Vector3(0.98, surface.y + 0.63, 0.98))
@@ -640,10 +667,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if distance < nearest:
 				nearest = distance
 				selected = cell
-	if nearest == INF or finished:
-		return
-	route = board.find_path(state, selected)
-	follow_route()
+	return selected
 
 func player_at(screen_position: Vector2) -> int:
 	if slime == null:
@@ -667,13 +691,75 @@ func player_at(screen_position: Vector2) -> int:
 				selected = index
 	return selected
 
+func show_player_option() -> void:
+	if hold_player_index < 0 or stage == null or finished:
+		return
+	var index := hold_player_index
+	var cube := slime if index == 0 else split_companion
+	if cube == null:
+		return
+	hide_player_option()
+	if split_active and player_positions[0] != player_positions[1]:
+		return
+	context_option = PanelContainer.new()
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("#304940")
+	frame.border_color = Color("#bcc5a0")
+	frame.set_border_width_all(1)
+	frame.set_corner_radius_all(14)
+	frame.content_margin_left = 8
+	frame.content_margin_right = 8
+	frame.content_margin_top = 3
+	frame.content_margin_bottom = 3
+	frame.shadow_color = Color(0.1, 0.15, 0.12, 0.28)
+	frame.shadow_size = 3
+	context_option.add_theme_stylebox_override("panel", frame)
+	stage.add_child(context_option)
+	var actions := HBoxContainer.new()
+	context_option.add_child(actions)
+	var action := Button.new()
+	action.flat = true
+	action.focus_mode = Control.FOCUS_NONE
+	action.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	action.custom_minimum_size = Vector2(44, 36)
+	action.icon = preload("res://puzzles/cube_join.svg") if split_active else preload("res://puzzles/cube_action.svg")
+	action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	actions.add_child(action)
+	action.pressed.connect(func():
+		hide_player_option()
+		set_player_split(not split_active)
+	)
+	position_player_option()
+
+func _process(_delta: float) -> void:
+	if context_option != null:
+		position_player_option()
+
+	var mouse := get_viewport().get_mouse_position()
+	hover_ring.hide()
+	if finished or orbit_dragging or not get_viewport().get_visible_rect().has_point(mouse):
+		return
+	if get_viewport().gui_get_hovered_control() != null or player_at(mouse) >= 0:
+		return
+	var cell := cell_at(mouse)
+	if cell != NO_CELL:
+		hover_ring.position = point(cell) + Vector3.UP * 0.045
+		hover_ring.show()
+
+func position_player_option() -> void:
+	var cube := slime if active_player_index == 0 else split_companion
+	var anchor := camera.unproject_position(cube.global_position + Vector3.UP * (0.44 if split_active else 0.88))
+	context_option.position = (anchor - Vector2(context_option.size.x * 0.5, context_option.size.y + 6)).round()
+
+func hide_player_option() -> void:
+	if context_option != null and is_instance_valid(context_option):
+		context_option.queue_free()
+	context_option = null
+
 func on_player_hold_timeout() -> void:
 	if hold_player_index < 0 or finished or (movement != null and movement.is_running()):
 		return
-	if split_active:
-		set_player_split(false)
-	else:
-		set_player_split(true)
+	show_player_option()
 
 func follow_route() -> void:
 	if not finished and not route.is_empty() and (movement == null or not movement.is_running()):
