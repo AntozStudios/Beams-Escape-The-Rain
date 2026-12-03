@@ -1,6 +1,8 @@
 extends Node3D
 
 # Eden's spring court. World coordinates match the campaign grid.
+const Kit := preload("res://scripts/level_kit.gd")
+const WATER_SHADER := preload("res://puzzles/garden_water.gdshader")
 const STONE := Color("#dcbf98")
 const TRIM := Color("#e2ccaa")
 const SHADE := Color("#a57960")
@@ -63,6 +65,17 @@ func apply_wind(node: Node) -> void:
 				wind.set_shader_parameter("wind_amount",0.018 if source.resource_name.contains("Leaves") else 0.006)
 				mesh_node.set_surface_override_material(surface,wind)
 		apply_wind(child)
+
+func apply_water_animation(instance: MeshInstance3D) -> void:
+	for surface in instance.mesh.get_surface_count():
+		var source := instance.get_active_material(surface) as StandardMaterial3D
+		if source == null or source.albedo_texture == null or not source.albedo_texture.resource_path.contains("garden_water"):
+			continue
+		var animated := ShaderMaterial.new()
+		animated.shader = WATER_SHADER
+		animated.set_shader_parameter("albedo_texture", source.albedo_texture)
+		instance.set_surface_override_material(surface, animated)
+
 func build(board) -> void:
 	# Foundations and planted banks leave a continuous channel between them.
 	block(Vector3(7, -0.62, 2), Vector3(1.13, 0.88, 1.15), STONE)
@@ -71,7 +84,8 @@ func build(board) -> void:
 	for x in [1.0, 5.0]:
 		block(Vector3(x, -0.55, 2), Vector3(3.28, 0.62, 6.35), STONE)
 		block(Vector3(x, -0.22, 2), Vector3(3.28, 0.08, 6.35), Color("#73943e"))
-	block(Vector3(3, -0.55, 2), Vector3(0.75, 0.16, 5.87), WATER)
+	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(3, -0.55, 2))
+	apply_water_animation(stream)
 	# At the outfall the stream drops into a stone collecting basin.
 	block(Vector3(3, -0.65, 4.95), Vector3(0.72, 0.36, 0.08), WATER)
 	block(Vector3(3, -0.79, 5.12), Vector3(1.25, 0.10, 0.48), WATER)
@@ -82,37 +96,16 @@ func build(board) -> void:
 		var y: float = board.heights[cell]
 		var at := Vector3(cell.x, y, cell.y)
 		if cell.x == 3:
-			for plank in range(5):
-				block(at + Vector3((plank-2)*0.20, -0.065, 0), Vector3(0.19, 0.13, 0.91), Color("#bc936e"))
-			for rail in [-0.37, 0.37]:
-				block(at + Vector3(0, -0.17, rail), Vector3(1.2, 0.15, 0.12), SHADE)
+			Kit.place_on_surface(self, Kit.Piece.TIMBER_BRIDGE, at, Vector3.ONE, Vector3(0, PI / 2, 0))
 		elif board.tiles[cell] == "+":
 			for step in range(4):
 				var h := 0.125 + step * 0.25
 				block(Vector3(cell.x - 0.375 + step * 0.25, (h-0.18)/2, cell.y), Vector3(0.25, h+0.18, 0.98), STONE if step%2 else TRIM)
 		else:
 			block(at - Vector3.UP*(y+0.18)/2, Vector3(0.982, y+0.18, 0.982), TRIM if (cell.x+cell.y)%3 else STONE)
-	# The spring emerges from a shaded niche below a tiled canopy.
-	var source := Vector3(3, 0, -0.90)
-	block(source + Vector3(0, -0.50, -0.17), Vector3(1.54, 0.68, 0.76), STONE)
-	block(source + Vector3(0, 0.46, -0.41), Vector3(1.5, 1.72, 0.24), SHADE)
-	block(source + Vector3(0, -0.10, 0.12), Vector3(0.48, 0.10, 0.61), WATER)
-	block(source + Vector3(0, -0.29, 0.42), Vector3(0.47, 0.41, 0.07), WATER)
-	for dx in [-0.65, 0.65]:
-		block(source + Vector3(dx, 0.46, 0.22), Vector3(0.22, 1.69, 0.23), TRIM)
-		block(source + Vector3(dx, -0.26, 0.22), Vector3(0.34, 0.35, 0.34), STONE)
-	block(source + Vector3(0, 1.33, -0.1), Vector3(1.76, 0.18, 1.1), TRIM)
-	# Wedge-shaped stones carry the lintel over the spring opening.
-	for i in range(9):
-		var angle := PI*(i+0.5)/9.0
-		var arch_stone := block(source+Vector3(cos(angle)*0.63, 0.70+sin(angle)*0.63, 0.22), Vector3(0.20,0.245,0.24), STONE if i%2 else TRIM)
-		arch_stone.rotation.z = angle
-	for dx in [-0.65,0.65]:
-		block(source+Vector3(dx,0.7,0.22),Vector3(0.32,0.11,0.31),STONE)
-	var roof := tapered(source + Vector3(0, 1.69, -0.1), 1.32, 0.24, 0.57, 4, TILE)
-	roof.rotation.y = PI/4
-	roof.scale.z = 0.75
-	tapered(source + Vector3(0,2.03,-0.1),0.14,0.08,0.13,6,TRIM)
+	# The spring shrine is a textured, reusable OBJ with its own inset water bowl.
+	var shrine := Kit.place(self, Kit.Piece.SPRING_SHRINE, Vector3(3, -0.18, -0.90))
+	apply_water_animation(shrine)
 	for z in [-0.05,1.9,3.8,4.7]:
 		block(Vector3(3.12,-0.465,z),Vector3(0.20,0.013,0.035),Color("#8ad8bf"))
 	for entry in [[5.5,-0.6,1.13]]:
@@ -121,9 +114,7 @@ func build(board) -> void:
 	# Hearth-colored lantern marks the destination at the end of the path.
 	var goal := Vector3(board.exit.x, board.heights[board.exit], board.exit.y)
 	var post := goal + Vector3(0.31,0, -0.31)
-	block(post + Vector3.UP*0.30, Vector3(0.16,0.60,0.16), SHADE)
-	block(post + Vector3.UP*0.66, Vector3(0.28,0.22,0.28), Color("#ffcd68"))
-	block(post + Vector3.UP*0.82, Vector3(0.36,0.10,0.36), TILE)
+	Kit.place_garden_lantern(self, post)
 	var note: Vector2i = board.tiles.find_key("X")
 	block(Vector3(note.x+0.24,0.035,note.y),Vector3(0.28,0.055,0.20),Color("#fff5d5"))
 

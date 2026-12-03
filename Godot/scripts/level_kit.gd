@@ -31,6 +31,11 @@ enum Piece {
 	SKY_CITADEL,
 	VENT,
 	VENT_ROTOR,
+	GARDEN_GATE,
+	GARDEN_SWITCH,
+	GARDEN_LANTERN,
+	GARDEN_STREAM,
+	SPRING_SHRINE,
 }
 
 enum Role { WALKWAY, STRUCTURE, MECHANISM, PICKUP, ENVIRONMENT, WATER }
@@ -63,6 +68,11 @@ const CATALOG := {
 	Piece.SKY_CITADEL: {"mesh": preload("res://art/models/sky_citadel.obj"), "role": Role.ENVIRONMENT, "bounds": Vector3(9.0,12.0,9.0), "origin_y": 0.0, "top_y": 12.0},
 	Piece.VENT: {"mesh": preload("res://art/models/vent.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.88,0.22,0.88), "origin_y": -0.14, "top_y": 0.09},
 	Piece.VENT_ROTOR: {"mesh": preload("res://art/models/vent_rotor.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.69,0.09,0.69), "origin_y": 0.014, "top_y": 0.088},
+	Piece.GARDEN_GATE: {"mesh": preload("res://art/models/garden_gate.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.18,1.0,0.90), "origin_y": 0.0, "top_y": 1.0},
+	Piece.GARDEN_SWITCH: {"mesh": preload("res://art/models/garden_switch.obj"), "role": Role.MECHANISM, "bounds": Vector3(0.64,0.305,0.64), "origin_y": 0.0, "top_y": 0.305},
+	Piece.GARDEN_LANTERN: {"mesh": preload("res://art/models/garden_lantern.obj"), "role": Role.ENVIRONMENT, "bounds": Vector3(0.42,1.13,0.42), "origin_y": 0.0, "top_y": 1.13},
+	Piece.GARDEN_STREAM: {"mesh": preload("res://art/models/garden_stream.obj"), "role": Role.WATER, "bounds": Vector3(0.96,0.30,6.20), "origin_y": -0.14, "top_y": 0.16},
+	Piece.SPRING_SHRINE: {"mesh": preload("res://art/models/spring_shrine.obj"), "role": Role.STRUCTURE, "bounds": Vector3(1.84,2.48,1.38), "origin_y": -0.18, "top_y": 2.30},
 }
 
 static func definition(piece: int) -> Dictionary:
@@ -93,6 +103,34 @@ static func place(parent: Node3D, piece: int, at: Vector3, size: Vector3 = Vecto
 	instance.scale = size
 	instance.rotation = angles
 	return instance
+
+static func place_garden_lantern(parent: Node3D, at: Vector3) -> MeshInstance3D:
+	var lantern := place(parent, Piece.GARDEN_LANTERN, at)
+	for surface in lantern.mesh.get_surface_count():
+		var source := lantern.get_active_material(surface) as StandardMaterial3D
+		if source == null:
+			continue
+		var is_glass := source.resource_name.to_lower().contains("glass")
+		if not is_glass and source.albedo_texture != null:
+			is_glass = source.albedo_texture.resource_path.contains("garden_glass")
+		if not is_glass:
+			continue
+		var glow := source.duplicate() as StandardMaterial3D
+		glow.albedo_color = Color("#fff0c8")
+		glow.emission_enabled = true
+		glow.emission = Color("#ffd78b")
+		glow.emission_energy_multiplier = 0.42
+		lantern.set_surface_override_material(surface, glow)
+	var lamp := OmniLight3D.new()
+	lamp.position.y = 0.78
+	lamp.light_color = Color("#ffce77")
+	lamp.light_energy = 0.52
+	lamp.omni_range = 2.2
+	lantern.add_child(lamp)
+	var pulse := lantern.create_tween().set_loops()
+	pulse.tween_property(lamp, "light_energy", 0.82, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pulse.tween_property(lamp, "light_energy", 0.52, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return lantern
 
 static func place_on_surface(parent: Node3D, piece: int, surface: Vector3, size: Vector3 = Vector3.ONE, angles: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	assert(role(piece) == Role.WALKWAY, "Surface placement requires a WALKWAY piece")

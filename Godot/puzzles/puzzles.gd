@@ -17,7 +17,11 @@ var stage: Node3D
 var slime: Node3D
 var crate: Node3D
 var gate: Node3D
+var switch_button: Node3D
 var plate: MeshInstance3D
+var gate_open_visual := false
+var switch_pressed_visual := false
+var switch_rest_y := 0.0
 var route: Array = []
 var movement: Tween
 var camera := Camera3D.new()
@@ -175,7 +179,10 @@ func load_level(world: int, level: int) -> void:
 	add_child(stage)
 	crate = null
 	gate = null
+	switch_button = null
 	plate = null
+	gate_open_visual = false
+	switch_pressed_visual = false
 	var garden: bool = entry.get("garden", false)
 	sun.rotation_degrees = Vector3(-46, -128, 0) if garden else Vector3(-58, -35, 0)
 	sun.light_energy = 0.34 if garden else 0.62
@@ -426,18 +433,22 @@ func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
 	tile.mesh = authored
 	match board.tiles[cell]:
 		"E":
-			voxel(stage, at + Vector3.UP * 0.055, Vector3(0.76, 0.11, 0.76), accent, true)
-			voxel(stage, at + Vector3(-0.3, 0.49, 0.3), Vector3(0.13, 0.97, 0.13), accent, true)
-			voxel(stage, at + Vector3(-0.3, 0.78, 0.3), Vector3(0.39, 0.12, 0.13), accent, true)
+			Kit.place_garden_lantern(stage, at)
 		"B":
 			crate = Kit.place(stage, Kit.Piece.PALLET, at, Vector3(0.7, 0.64, 0.7))
 		"T":
 			plate = voxel(stage, at + Vector3.UP * 0.04, Vector3(0.69, 0.08, 0.69), Color("#e6bc78"))
 		"K":
-			voxel(stage, at + Vector3.UP * 0.065, Vector3(0.49, 0.13, 0.49), Color("#edb875"), true)
+			switch_button = Node3D.new()
+			stage.add_child(switch_button)
+			switch_button.position = at
+			switch_rest_y = at.y
+			Kit.place(switch_button, Kit.Piece.GARDEN_SWITCH, Vector3.ZERO, Vector3.ONE * 0.78)
 		"G":
-			gate = voxel(stage, at + Vector3.UP * 0.46, Vector3(0.23, 0.92, 0.9), Color("#8d665a"))
-			voxel(stage, at + Vector3(-0.32, 0.12, 0.32), Vector3(0.16, 0.24, 0.16), Color("#8d665a"))
+			gate = Node3D.new()
+			stage.add_child(gate)
+			gate.position = at + Vector3(0, 0, -0.45)
+			Kit.place(gate, Kit.Piece.GARDEN_GATE, Vector3.ZERO)
 		"F":
 			var fan := Vent.new()
 			stage.add_child(fan)
@@ -487,7 +498,19 @@ func draw_slime() -> void:
 
 func update_objects() -> void:
 	if gate != null:
-		gate.visible = not board.gate_open(state)
+		var should_be_open := board.gate_open(state)
+		if should_be_open != gate_open_visual:
+			gate_open_visual = should_be_open
+			var gate_animation := stage.create_tween()
+			var open_angle := PI / 2 if should_be_open else 0.0
+			gate_animation.tween_property(gate, "rotation:y", open_angle, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if switch_button != null:
+		var pressed: bool = board.tiles.get(state[0]) == "K"
+		if pressed != switch_pressed_visual:
+			switch_pressed_visual = pressed
+			var button_animation := stage.create_tween()
+			var target_y := switch_rest_y - 0.055 if pressed else switch_rest_y
+			button_animation.tween_property(switch_button, "position:y", target_y, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if plate != null:
 		plate.position.y = 0.015 if board.gate_open(state) else 0.04
 

@@ -1,6 +1,5 @@
 extends "res://puzzles/spring_garden.gd"
 
-const Kit := preload("res://scripts/level_kit.gd")
 const MEADOW_WIND := preload("res://puzzles/spring_meadow.gdshader")
 
 func build(board) -> void:
@@ -10,9 +9,8 @@ func build(board) -> void:
 	block(Vector3(1.55, -0.22, 2), Vector3(4.45, 0.08, 6.35), Color("#73943e"))
 	block(Vector3(6.18, -0.55, 2), Vector3(3.50, 0.62, 6.35), STONE)
 	block(Vector3(6.18, -0.22, 2), Vector3(3.50, 0.08, 6.35), Color("#73943e"))
-	block(Vector3(4.05, -0.56, 2), Vector3(0.70, 0.15, 6.15), WATER)
-	for x in [3.62, 4.48]:
-		block(Vector3(x, -0.40, 2), Vector3(0.12, 0.30, 6.15), SHADE)
+	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(4.05, -0.56, 2))
+	apply_water_animation(stream)
 	# The stream empties into a shallow stone basin at the south edge.
 	block(Vector3(4.05, -0.65, 5.02), Vector3(0.70, 0.34, 0.10), WATER)
 	block(Vector3(4.05, -0.79, 5.20), Vector3(1.12, 0.10, 0.42), WATER)
@@ -24,10 +22,7 @@ func build(board) -> void:
 		if cell.x != 4:
 			continue
 		var at := Vector3(cell.x, board.heights[cell], cell.y)
-		for plank in range(5):
-			block(at + Vector3(0, -0.065, (plank - 2) * 0.19), Vector3(0.91, 0.13, 0.18), Color("#bc936e"))
-		for rail in [-0.38, 0.38]:
-			block(at + Vector3(0, -0.16, rail), Vector3(0.91, 0.12, 0.08), SHADE)
+		Kit.place_on_surface(self, Kit.Piece.TIMBER_BRIDGE, at, Vector3.ONE, Vector3(0, PI / 2, 0))
 	# A carved arch frames the latched garden gate.
 	var gate: Vector2i = board.tiles.find_key("G")
 	Kit.place(self, Kit.Piece.STONE_ARCH, Vector3(gate.x, 1.8 * 0.78, gate.y), Vector3(0.78, 0.78, 0.78), Vector3(0, PI / 2, 0))

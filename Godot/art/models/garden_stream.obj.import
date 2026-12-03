@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dpolu5hc6dggs"
+path="res://.godot/imported/garden_stream.obj-2cfa8c55d6526cd236a279bf5a47e244.mesh"
+
+[deps]
+
+files=["res://.godot/imported/garden_stream.obj-2cfa8c55d6526cd236a279bf5a47e244.mesh"]
+
+source_file="res://art/models/garden_stream.obj"
+dest_files=["res://.godot/imported/garden_stream.obj-2cfa8c55d6526cd236a279bf5a47e244.mesh", "res://.godot/imported/garden_stream.obj-2cfa8c55d6526cd236a279bf5a47e244.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

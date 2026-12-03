@@ -1,0 +1,49 @@
+newmtl wood
+Kd 1 1 1
+Ka 0.16 0.11 0.07
+Ks 0.08 0.06 0.04
+Ns 24
+map_Kd ../textures/garden_wood.png
+
+newmtl stone
+Kd 1 1 1
+Ka 0.18 0.16 0.12
+Ks 0.03 0.03 0.03
+Ns 12
+map_Kd ../textures/garden_stone.png
+
+newmtl brass
+Kd 1 1 1
+Ka 0.20 0.14 0.04
+Ks 0.26 0.20 0.08
+Ns 76
+map_Kd ../textures/garden_brass.png
+
+newmtl glass
+Kd 1 1 1
+Ka 0.22 0.16 0.08
+Ks 0.06 0.05 0.03
+Ns 32
+map_Kd ../textures/garden_glass.png
+
+newmtl roof
+Kd 1 1 1
+Ka 0.16 0.07 0.04
+Ks 0.08 0.04 0.02
+Ns 20
+map_Kd ../textures/garden_roof.png
+
+newmtl water
+Kd 1 1 1
+Ka 0.08 0.18 0.17
+Ks 0.16 0.24 0.23
+Ns 110
+map_Kd ../textures/garden_water.png
+
+newmtl trim
+Kd 1 1 1
+Ka 0.18 0.16 0.12
+Ks 0.08 0.06 0.03
+Ns 32
+map_Kd ../textures/garden_stone.png
+
