@@ -34,11 +34,6 @@ func build(board) -> void:
 	plant_banks(board)
 	orchard_tree(-0.45, 3.15, -0.18, 1.05)
 	orchard_tree(7.46, 4.25, -0.18, 0.92)
-	var goal: Vector3 = Vector3(board.exit.x, board.heights[board.exit], board.exit.y)
-	var post := goal + Vector3(0.31, 0, -0.31)
-	block(post + Vector3.UP * 0.30, Vector3(0.16, 0.60, 0.16), SHADE)
-	block(post + Vector3.UP * 0.66, Vector3(0.28, 0.22, 0.28), Color("#ffcd68"))
-	block(post + Vector3.UP * 0.82, Vector3(0.36, 0.10, 0.36), TILE)
 
 func plant_banks(board) -> void:
 	var rng := RandomNumberGenerator.new()

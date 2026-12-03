@@ -125,10 +125,6 @@ func build(board) -> void:
 	for entry in [[5.5,-0.6,1.13]]:
 		orchard_tree(entry[0],entry[1],-0.18,entry[2])
 	plant_banks(board)
-	# Hearth-colored lantern marks the destination at the end of the path.
-	var goal := Vector3(board.exit.x, board.heights[board.exit], board.exit.y)
-	var post := goal + Vector3(0.31,0, -0.31)
-	Kit.place_garden_lantern(self, post)
 	var note: Vector2i = board.tiles.find_key("X")
 	block(Vector3(note.x+0.24,0.035,note.y),Vector3(0.28,0.055,0.20),Color("#fff5d5"))
 

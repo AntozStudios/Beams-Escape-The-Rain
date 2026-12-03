@@ -125,17 +125,27 @@ static func place_garden_lantern(parent: Node3D, at: Vector3) -> MeshInstance3D:
 		glow.albedo_color = Color("#fff0c8")
 		glow.emission_enabled = true
 		glow.emission = Color("#ffd78b")
-		glow.emission_energy_multiplier = 0.42
+		glow.emission_energy_multiplier = 1.8
 		lantern.set_surface_override_material(surface, glow)
+	var halo := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 0.95
+	halo.mesh = quad
+	var halo_material := ShaderMaterial.new()
+	halo_material.shader = preload("res://puzzles/lantern_halo.gdshader")
+	halo.material_override = halo_material
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.position.y = 0.79
+	lantern.add_child(halo)
 	var lamp := OmniLight3D.new()
 	lamp.position.y = 0.78
 	lamp.light_color = Color("#ffce77")
-	lamp.light_energy = 0.52
+	lamp.light_energy = 1.2
 	lamp.omni_range = 2.2
 	lantern.add_child(lamp)
 	var pulse := lantern.create_tween().set_loops()
-	pulse.tween_property(lamp, "light_energy", 0.82, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	pulse.tween_property(lamp, "light_energy", 0.52, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pulse.tween_property(lamp, "light_energy", 1.45, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pulse.tween_property(lamp, "light_energy", 1.2, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	return lantern
 
 static func place_on_surface(parent: Node3D, piece: int, surface: Vector3, size: Vector3 = Vector3.ONE, angles: Vector3 = Vector3.ZERO) -> MeshInstance3D:

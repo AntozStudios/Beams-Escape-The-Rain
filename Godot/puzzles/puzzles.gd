@@ -24,12 +24,10 @@ var player_lamps: Array[OmniLight3D] = []
 var split_transition: Tween
 var crate: Node3D
 var gate: Node3D
-var switch_button: Node3D
-var plate: MeshInstance3D
+var pickable_props: Dictionary[Vector2i, MeshInstance3D] = {}
+var switches: Dictionary[Vector2i, Node3D] = {}
 var gate_open_visual := false
-var switch_pressed_visual := false
-var switch_rest_y := 0.0
-var route: Array = []
+var pressed_switches := {}
 var movement: Tween
 var camera := Camera3D.new()
 var camera_target := Vector3.ZERO
@@ -127,7 +125,6 @@ func _ready() -> void:
 	load_level(0, 0)
 
 func load_level(world: int, level: int) -> void:
-	route.clear()
 	if movement != null and movement.is_valid():
 		movement.kill()
 	if split_transition != null and split_transition.is_valid():
@@ -163,15 +160,19 @@ func load_level(world: int, level: int) -> void:
 	split_active = false
 	split_transition = null
 	gate = null
-	switch_button = null
-	plate = null
+	switches.clear()
+	pickable_props.clear()
 	gate_open_visual = false
-	switch_pressed_visual = false
+	pressed_switches.clear()
 	var garden: bool = entry.get("garden", false)
 	sun.rotation_degrees = Vector3(-46, -128, 0) if garden else Vector3(-58, -35, 0)
 	sun.light_energy = 0.34 if garden else 0.62
 	environment.ambient_light_color = Color("#d6e5ea") if garden else Color("#fff1dc")
 	environment.ambient_light_energy = 0.48 if garden else 0.56
+	if entry.get("dusk", false):
+		sun.light_energy = 0.13
+		environment.ambient_light_color = Color("#99a6cb")
+		environment.ambient_light_energy = 0.29
 	if garden:
 		var courtyard: Node3D
 		if level_index == 0:
@@ -188,6 +189,14 @@ func load_level(world: int, level: int) -> void:
 		for cell in board.tiles:
 			draw_tile(cell, level_stone(theme), level_accent(theme))
 		build_level_landscape(theme)
+	var goal := point(board.exit)
+	if entry.get("lantern", false):
+		pickable_props[board.exit] = Kit.place_garden_lantern(stage, goal + Vector3(0.30, 0, -0.30))
+	else:
+		var inlay := voxel(stage, goal + Vector3.UP * 0.008, Vector3(0.42, 0.014, 0.42), Color("#88785e"))
+		inlay.rotation.y = PI / 4
+		var inset := voxel(stage, goal + Vector3.UP * 0.017, Vector3(0.31, 0.008, 0.31), Color("#e6d9ac"))
+		inset.rotation.y = PI / 4
 	draw_slime()
 	update_objects()
 	frame_board()
@@ -399,6 +408,12 @@ func voxel(parent: Node3D, at: Vector3, size: Vector3, tint: Color, glow := fals
 
 func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
 	var at := point(cell)
+	if board.tiles[cell] == "+":
+		var stair := MeshInstance3D.new()
+		stair.mesh = preload("res://art/models/eden_stair.obj")
+		stage.add_child(stair)
+		stair.position = at - Vector3.UP * 0.5
+		return
 	if at.y <= 0.0:
 		voxel(stage, at - Vector3.UP * 0.415, Vector3(0.98, 0.43, 0.98), stone.darkened(0.24))
 	else:
@@ -417,23 +432,19 @@ func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
 		authored.surface_set_material(surface, material)
 	tile.mesh = authored
 	match board.tiles[cell]:
-		"E":
-			Kit.place_garden_lantern(stage, at)
 		"B":
 			crate = Kit.place(stage, Kit.Piece.PALLET, at, Vector3(0.7, 0.64, 0.7))
-		"T":
-			plate = voxel(stage, at + Vector3.UP * 0.04, Vector3(0.69, 0.08, 0.69), Color("#e6bc78"))
 		"K":
-			switch_button = Node3D.new()
+			var switch_button := Node3D.new()
 			stage.add_child(switch_button)
 			switch_button.position = at
-			switch_rest_y = at.y
-			Kit.place(switch_button, Kit.Piece.GARDEN_SWITCH, Vector3.ZERO, Vector3.ONE * 0.78)
+			switches[cell] = switch_button
+			pickable_props[cell] = Kit.place(switch_button, Kit.Piece.GARDEN_SWITCH, Vector3.ZERO, Vector3.ONE * 0.78)
 		"G":
 			gate = Node3D.new()
 			stage.add_child(gate)
 			gate.position = at + Vector3(0, 0, -0.45)
-			Kit.place(gate, Kit.Piece.GARDEN_GATE, Vector3.ZERO)
+			pickable_props[cell] = Kit.place(gate, Kit.Piece.GARDEN_GATE, Vector3.ZERO)
 		"F":
 			var fan := Vent.new()
 			stage.add_child(fan)
@@ -579,25 +590,33 @@ func update_split_formation() -> void:
 			offset.x = -0.25 if index == 0 else 0.25
 		actor_root.transform = Transform3D(Basis.IDENTITY, point(player_positions[index]) + Vector3.UP * 0.25 + offset)
 
+func play_mechanism_sound(source: Node3D, sound: AudioStream, volume: float) -> void:
+	var player := AudioStreamPlayer3D.new()
+	player.stream = sound
+	player.volume_db = volume
+	player.unit_size = 16.0
+	source.add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()
+
 func update_objects() -> void:
 	if gate != null:
 		var should_be_open := board.gate_open(state)
 		if should_be_open != gate_open_visual:
 			gate_open_visual = should_be_open
+			play_mechanism_sound(gate, preload("res://audio/gate_open.wav") if should_be_open else preload("res://audio/gate_close.wav"), -12.0)
 			var gate_animation := stage.create_tween()
 			var open_angle := PI / 2 if should_be_open else 0.0
 			gate_animation.tween_property(gate, "rotation:y", open_angle, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if switch_button != null:
-		var pressed: bool = board.tiles.get(state[0]) == "K"
-		if split_active:
-			pressed = pressed or board.tiles.get(player_positions[1 - active_player_index]) == "K"
-		if pressed != switch_pressed_visual:
-			switch_pressed_visual = pressed
-			var button_animation := stage.create_tween()
-			var target_y := switch_rest_y - 0.055 if pressed else switch_rest_y
-			button_animation.tween_property(switch_button, "position:y", target_y, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	if plate != null:
-		plate.position.y = 0.015 if board.gate_open(state) else 0.04
+	for cell: Vector2i in switches:
+		var pressed: bool = cell in player_positions or (board.has_box and state[1] == cell)
+		if pressed == pressed_switches.get(cell, false):
+			continue
+		pressed_switches[cell] = pressed
+		var switch_button := switches[cell]
+		play_mechanism_sound(switch_button, preload("res://audio/switch_press.wav") if pressed else preload("res://audio/switch_release.wav"), -14.0)
+		var target_y := point(cell).y - (0.055 if pressed else 0.0)
+		stage.create_tween().tween_property(switch_button, "position:y", target_y, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
@@ -636,7 +655,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if clicked_player >= 0:
 		if split_active:
 			active_player_index = clicked_player
-			route.clear()
 			state = make_player_state(active_player_index)
 			update_active_indicator()
 			update_objects()
@@ -646,8 +664,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var selected := cell_at(event.position)
 	if selected != NO_CELL:
-		route = board.find_path(state, selected)
-		follow_route()
+		move(selected - player_positions[active_player_index])
 
 func cell_at(screen_position: Vector2) -> Vector2i:
 	var origin := camera.project_ray_origin(screen_position)
@@ -656,12 +673,19 @@ func cell_at(screen_position: Vector2) -> Vector2i:
 	var selected := NO_CELL
 	for cell: Vector2i in board.tiles:
 		var surface := point(cell)
-		var base := AABB(Vector3(cell.x - 0.49, -0.63, cell.y - 0.49), Vector3(0.98, surface.y + 0.63, 0.98))
+		var bottom := surface.y - 0.2 if surface.y > 0.0 else -0.63
+		var base := AABB(Vector3(cell.x - 0.49, bottom, cell.y - 0.49), Vector3(0.98, surface.y - bottom, 0.98))
 		var hit: Variant = base.intersects_ray(origin, ray)
+		var prop := pickable_props.get(cell) as MeshInstance3D
 		if board.has_box and cell == state[1]:
-			var box_hit: Variant = AABB(surface + Vector3(-0.33, 0, -0.33), Vector3(0.66, 0.64, 0.66)).intersects_ray(origin, ray)
-			if box_hit != null:
-				hit = box_hit
+			prop = crate as MeshInstance3D
+		if prop != null:
+			var local_ray := prop.global_transform.basis.inverse() * ray
+			var local_hit: Variant = prop.get_aabb().intersects_ray(prop.to_local(origin), local_ray)
+			if local_hit != null:
+				var prop_hit := prop.to_global(local_hit)
+				if hit == null or origin.distance_squared_to(prop_hit) < origin.distance_squared_to(hit):
+					hit = prop_hit
 		if hit != null:
 			var distance := origin.distance_squared_to(hit)
 			if distance < nearest:
@@ -681,7 +705,7 @@ func player_at(screen_position: Vector2) -> int:
 		var cube := slime if index == 0 else split_companion
 		if cube == null:
 			continue
-		var half_size := 0.28 if split_active else 0.53
+		var half_size := 0.25 if split_active else 0.5
 		var center := cube.global_position
 		var hit: Variant = AABB(center - Vector3.ONE * half_size, Vector3.ONE * half_size * 2.0).intersects_ray(origin, ray)
 		if hit != null:
@@ -761,11 +785,6 @@ func on_player_hold_timeout() -> void:
 		return
 	show_player_option()
 
-func follow_route() -> void:
-	if not finished and not route.is_empty() and (movement == null or not movement.is_running()):
-		move(route.pop_front())
-
-
 func move(direction: Vector2i) -> void:
 	if finished or (movement != null and movement.is_running()):
 		return
@@ -775,18 +794,17 @@ func move(direction: Vector2i) -> void:
 	if state == previous:
 		return
 	var origin: Vector2i = previous[0]
-	var entered := origin + direction
+	var step_height := point(state[0]).y - point(origin).y
 	var destination: Vector2i = state[0]
 	var actor := active_player_root()
 	var start := actor.position
-	var target := point(destination) + Vector3.UP * 0.5
 	var roll_direction := Vector3(direction.x, 0.0, direction.y)
 	var pivot := start + (roll_direction + Vector3.DOWN) * 0.5
 	var axis := Vector3.UP.cross(roll_direction).normalized()
 	movement = create_tween()
 	movement.tween_method(func(phase: float) -> void:
 		var basis := Basis(axis, PI * 0.5 * phase)
-		actor.transform = Transform3D(basis, pivot + basis * (start - pivot))
+		actor.transform = Transform3D(basis, pivot + basis * (start - pivot) + Vector3.UP * step_height * phase)
 	, 0.0, 1.0, CUBE_ROLL_TIME)
 	player_positions[active_player_index] = destination
 	if crate != null and state[1] != previous[1]:
@@ -806,7 +824,6 @@ func on_landed() -> void:
 	else:
 		state = make_player_state(active_player_index)
 		update_objects()
-		follow_route.call_deferred()
 
 func advance() -> void:
 	if level_index + 1 < Campaign.WORLDS[world_index].levels.size():

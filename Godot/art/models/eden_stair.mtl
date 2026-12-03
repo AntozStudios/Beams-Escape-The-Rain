@@ -1,0 +1,11 @@
+newmtl masonry
+Kd 0.63 0.59 0.47
+Ks 0 0 0
+
+newmtl limestone
+Kd 0.84 0.80 0.66
+Ks 0.02 0.02 0.02
+
+newmtl pale_limestone
+Kd 0.87 0.83 0.69
+Ks 0.02 0.02 0.02
