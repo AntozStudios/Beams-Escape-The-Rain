@@ -4,6 +4,8 @@ extends Node3D
 const Kit := preload("res://scripts/level_kit.gd")
 const WATER_SHADER := preload("res://puzzles/garden_water.gdshader")
 const WATERFALL_SHADER := preload("res://puzzles/garden_waterfall.gdshader")
+const MEADOW_TEXTURE := preload("res://art/textures/meadow_surface.png")
+const MEADOW_GROUND_SHADER := preload("res://puzzles/meadow_ground.gdshader")
 const STONE := Color("#dcbf98")
 const TRIM := Color("#e2ccaa")
 const SHADE := Color("#a57960")
@@ -47,7 +49,19 @@ var reserved_ground: Array[Rect2] = []
 
 # Only grass caps supply planting sites. Reject paths, props and cropped edge cells.
 func meadow_cap(board, center: Vector3, size: Vector3, color: Color) -> void:
-	block(center, size, color)
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var material := ShaderMaterial.new()
+	material.shader = MEADOW_GROUND_SHADER
+	var reference := Color("#7a9c45")
+	material.set_shader_parameter("meadow_texture", MEADOW_TEXTURE)
+	material.set_shader_parameter("tint_ratio", Vector3(color.r / reference.r, color.g / reference.g, color.b / reference.b))
+	material.set_shader_parameter("uv_repeat", Vector2(size.x / 2.4, size.z / 2.4))
+	var cap := MeshInstance3D.new()
+	cap.mesh = mesh
+	cap.material_override = material
+	cap.position = center
+	add_child(cap)
 	var bank := Rect2(Vector2(center.x-size.x/2, center.z-size.z/2), Vector2(size.x,size.z))
 	for x in range(ceili(bank.position.x+0.5), floori(bank.end.x-0.5)+1):
 		for z in range(ceili(bank.position.y+0.5), floori(bank.end.y-0.5)+1):
