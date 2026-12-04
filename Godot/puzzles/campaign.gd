@@ -22,6 +22,9 @@ const WORLDS := [
 		{"name": "Die Farnspirale", "song": "Die Farnspirale", "garden": true, "landmark": "fern", "sky_top": "#81b498", "sky_horizon": "#d6ddb2", "sky_bottom": "#617c74", "rows": [" S......", "       .", "  E... .", "     . .", "     ..."], "note": ""},
 		{"name": "Sterne im Brunnen", "song": "Sterne im Brunnen", "garden": true, "landmark": "well", "sky_top": "#232e55", "sky_horizon": "#786d90", "sky_bottom": "#243e53", "rows": ["  ..   E", "  .K   2", " S..G.+2", "     K."], "note": "", "dusk": true, "lantern": true},
 		{"name": "Das offene Tor", "song": "Das offene Tor", "garden": true, "landmark": "arch", "sky_top": "#4b5369", "sky_horizon": "#c9a892", "sky_bottom": "#54576d", "rows": [" S..   E", " .B.   2", " ...HG+2", " K   K"], "note": "", "dusk": true, "lantern": true},
+		{"name": "Der Wind trägt", "song": "Wolkenfenster", "landmark": "window", "garden": true, "rows": ["     a22", "       2", " S.F   E"], "sky_top": "#91b9d1", "sky_horizon": "#ede8d1", "sky_bottom": "#738aa0", "note": ""},
+		{"name": "Der Spiegelpfad", "song": "Sterne im Brunnen", "landmark": "well", "garden": true, "rows": ["      E", "      G", " S.P bBK", "     ..."], "sky_top": "#35375c", "sky_horizon": "#877ba5", "sky_bottom": "#38445f", "note": "", "dusk": true, "lantern": true},
+		{"name": "Zwischen Wind und Sternen", "song": "Harmony in Space", "landmark": "sleep", "garden": true, "rows": [" K    aP", " ...GF", " S.", "     b.K", "       E"], "sky_top": "#42446e", "sky_horizon": "#ae97a6", "sky_bottom": "#30475b", "note": "", "dusk": true, "lantern": true},
 	]},
 ]
 

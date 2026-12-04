@@ -500,7 +500,24 @@ func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
 			fan.position = at
 			fan.configure(Vent.Direction.UP, board.links[cell])
 		"P", "b":
-			voxel(stage, at + Vector3.UP * 0.045, Vector3(0.67, 0.09, 0.67), Color("#ae8fef"), true)
+			var portal := MeshInstance3D.new()
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.23
+			ring.outer_radius = 0.40
+			ring.rings = 32
+			ring.ring_segments = 8
+			portal.mesh = ring
+			portal.scale.y = 0.5
+			var enamel := StandardMaterial3D.new()
+			enamel.albedo_color = Color("#80549b")
+			enamel.emission_enabled = true
+			enamel.emission = Color("#d8aaff")
+			portal.material_override = enamel
+			stage.add_child(portal)
+			portal.position = at + Vector3.UP * 0.05
+			var pulse := portal.create_tween().set_loops()
+			pulse.tween_property(enamel, "emission_energy_multiplier", 0.45, 1.1)
+			pulse.tween_property(enamel, "emission_energy_multiplier", 1.0, 1.1)
 		"a":
 			voxel(stage, at + Vector3.UP * 0.035, Vector3(0.59, 0.07, 0.59), Color("#94e1dc"), true)
 		"X":
@@ -856,7 +873,8 @@ func move(direction: Vector2i, pulling := false) -> void:
 	if state == previous:
 		return
 	var origin: Vector2i = previous[0]
-	var step_height := point(state[0]).y - point(origin).y
+	var entered := origin + direction
+	var step_height := point(entered).y - point(origin).y
 	var destination: Vector2i = state[0]
 	var actor := active_player_root()
 	var start := actor.position
@@ -868,6 +886,18 @@ func move(direction: Vector2i, pulling := false) -> void:
 		var basis := Basis(axis, PI * 0.5 * phase)
 		actor.transform = Transform3D(basis, pivot + basis * (start - pivot) + Vector3.UP * step_height * phase)
 	, 0.0, 1.0, CUBE_ROLL_TIME)
+	if board.links.has(entered):
+		var clearance := 0.25 if split_active else 0.5
+		var launch := point(entered) + Vector3.UP * clearance
+		var landing := point(destination) + Vector3.UP * clearance
+		if board.tiles[entered] == "F":
+			movement.tween_method(func(t: float) -> void:
+				actor.position = launch.lerp(landing, t) + Vector3.UP * (4.0 * t * (1.0-t) * 1.25)
+			, 0.0, 1.0, 0.58)
+		else:
+			movement.tween_property(actor, "scale", Vector3.ONE * 0.06, 0.15)
+			movement.tween_callback(func(): actor.position = landing)
+			movement.tween_property(actor, "scale", Vector3.ONE, 0.18)
 	player_positions[active_player_index] = destination
 	if crate != null and state[1] != previous[1]:
 		var rest := point(state[1])
