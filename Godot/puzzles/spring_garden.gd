@@ -42,14 +42,45 @@ func tapered(at: Vector3, bottom: float, top: float, height: float, sides: int, 
 	mesh.height = height
 	return solid(mesh, at, color)
 
-func orchard_tree(x: float, z: float, ground: float, scale_factor: float) -> void:
+var tree_sites: Array[Vector2i] = []
+var reserved_ground: Array[Rect2] = []
+
+# Only grass caps supply planting sites. Reject paths, props and cropped edge cells.
+func meadow_cap(board, center: Vector3, size: Vector3, color: Color) -> void:
+	block(center, size, color)
+	var bank := Rect2(Vector2(center.x-size.x/2, center.z-size.z/2), Vector2(size.x,size.z))
+	for x in range(ceili(bank.position.x+0.5), floori(bank.end.x-0.5)+1):
+		for z in range(ceili(bank.position.y+0.5), floori(bank.end.y-0.5)+1):
+			var cell := Vector2i(x,z)
+			if board.tiles.has(cell):
+				continue
+			var occupied := false
+			for footprint in reserved_ground:
+				if footprint.grow(0.35).has_point(Vector2(cell)):
+					occupied = true
+					break
+			if not occupied:
+				tree_sites.append(cell)
+
+func orchard_tree(x: float, z: float, ground: float, scale_factor: float) -> Node3D:
+	if tree_sites.is_empty():
+		return null
+	var preferred := Vector2(x,z)
+	var nearest := 0
+	for i in range(1,tree_sites.size()):
+		if preferred.distance_squared_to(Vector2(tree_sites[i])) < preferred.distance_squared_to(Vector2(tree_sites[nearest])):
+			nearest = i
+	var site := tree_sites[nearest]
+	tree_sites.remove_at(nearest)
 	var model: PackedScene = load("res://art/quaternius_trees/CommonTree_1.gltf")
 	var tree := model.instantiate() as Node3D
-	tree.position = Vector3(x,ground+0.09*scale_factor,z)
+	tree.position = Vector3(site.x,ground+0.09*scale_factor,site.y)
 	var model_scale := 0.36*scale_factor
 	tree.scale = Vector3.ONE*model_scale
 	apply_wind(tree)
 	add_child(tree)
+	tree.add_to_group("garden_trees")
+	return tree
 
 func apply_wind(node: Node) -> void:
 	for child in node.get_children():
@@ -89,9 +120,10 @@ func build(board) -> void:
 	block(Vector3(7, -0.62, 2), Vector3(1.13, 0.88, 1.15), STONE)
 	block(Vector3(6.91, -1.02, 2), Vector3(1.54, 0.38, 1.5), SHADE)
 	block(Vector3(3, -1.02, 2), Vector3(7.7, 0.38, 6.8), SHADE)
+	reserved_ground.append(Rect2(2.05,-1.62,1.9,1.44))
 	for x in [1.0, 5.0]:
 		block(Vector3(x, -0.55, 2), Vector3(3.28, 0.62, 6.35), STONE)
-		block(Vector3(x, -0.22, 2), Vector3(3.28, 0.08, 6.35), Color("#73943e"))
+		meadow_cap(board, Vector3(x, -0.22, 2), Vector3(3.28, 0.08, 6.35), Color("#73943e"))
 	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(3, -0.55, 2))
 	apply_water_animation(stream)
 	var waterfall := Kit.place(self, Kit.Piece.GARDEN_WATERFALL, Vector3(3, -0.49, 5.015))

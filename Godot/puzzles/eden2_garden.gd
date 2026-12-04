@@ -15,12 +15,21 @@ const PLANTING := {
 }
 
 func build(board) -> void:
+	match song_garden:
+		"pool", "well", "stones":
+			reserved_ground.append(Rect2(-0.2,2.88,3.55,2.24))
+		"shelter":
+			reserved_ground.append(Rect2(0.15,-0.25,1.7,1.4))
+			reserved_ground.append(Rect2(0.1,3.9,3.4,0.95))
+		"call":
+			reserved_ground.append(Rect2(2.5,4,0.9,0.45))
+			reserved_ground.append(Rect2(4.63,4,0.9,0.45))
 	# Keep Eden's raised soil banks, warm stone, grass cap, and open water channel.
 	block(Vector3(3.5, -1.02, 2), Vector3(9.0, 0.38, 7.0), SHADE)
 	block(Vector3(1.55, -0.55, 2), Vector3(4.45, 0.62, 6.35), STONE)
-	block(Vector3(1.55, -0.22, 2), Vector3(4.45, 0.08, 6.35), Color(PLANTING[song_garden][0]))
+	meadow_cap(board, Vector3(1.55, -0.22, 2), Vector3(4.45, 0.08, 6.35), Color(PLANTING[song_garden][0]))
 	block(Vector3(6.18, -0.55, 2), Vector3(3.50, 0.62, 6.35), STONE)
-	block(Vector3(6.18, -0.22, 2), Vector3(3.50, 0.08, 6.35), Color(PLANTING[song_garden][0]))
+	meadow_cap(board, Vector3(6.18, -0.22, 2), Vector3(3.50, 0.08, 6.35), Color(PLANTING[song_garden][0]))
 	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(4.05, -0.56, 2))
 	if song_garden != "pool":
 		apply_water_animation(stream)
@@ -134,7 +143,10 @@ func add_landmark(kind: String, board) -> void:
 				orchard_tree(6.65,-0.74,-0.18,1.1)
 		"grove":
 			for pos: Vector2 in [Vector2(0, -0.75), Vector2(2.6, -0.82), Vector2(5.6, -0.8)]:
-				orchard_tree(pos.x, pos.y, -0.18, 0.78)
+				var tree := orchard_tree(pos.x, pos.y, -0.18, 0.78)
+				if tree == null:
+					continue
+				pos = Vector2(tree.position.x, tree.position.z)
 				tapered(Vector3(pos.x, 0.28, pos.y), 0.108, 0.075, 0.92, 12, Color("#eee8d5"))
 				for i in 4:
 					block(Vector3(pos.x+0.017*sin(i),i*0.16,pos.y+0.087-i*0.003),Vector3(0.086,0.024,0.032),Color("#54554d"))
@@ -169,7 +181,11 @@ func add_landmark(kind: String, board) -> void:
 			Kit.place(self, Kit.Piece.PAVILION, Vector3(1.0,-0.18,0.45), Vector3.ONE*0.68)
 		"apple":
 			var trunk := Vector3(5.9,-0.18,0.3)
-			orchard_tree(trunk.x, trunk.z, trunk.y, 1.15)
+			var tree := orchard_tree(trunk.x, trunk.z, trunk.y, 1.15)
+			if tree == null:
+				return
+			trunk.x = tree.position.x
+			trunk.z = tree.position.z
 			for i in 9:
 				var angle := TAU*i/9
 				tapered(trunk + Vector3(cos(angle)*0.5, 1.19+0.12*sin(2*angle), sin(angle)*0.5), 0.065,0.05,0.11,7,Color("#b25442"))
