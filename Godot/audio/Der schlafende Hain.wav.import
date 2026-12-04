@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://k78o7wfw1b3w"
+path="res://.godot/imported/Der schlafende Hain.wav-6ae4a99a3071fb3b771e1923744f5637.sample"
+
+[deps]
+
+source_file="res://audio/Der schlafende Hain.wav"
+dest_files=["res://.godot/imported/Der schlafende Hain.wav-6ae4a99a3071fb3b771e1923744f5637.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

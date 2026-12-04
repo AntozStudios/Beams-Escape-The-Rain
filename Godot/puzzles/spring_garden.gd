@@ -11,6 +11,7 @@ const WATER := Color("#52c8bb")
 const MOSS := Color("#8da77a")
 const LEAF := Color("#658769")
 const TILE := Color("#ae6651")
+var song_garden := ""
 var materials := {}
 
 func solid(mesh: PrimitiveMesh, at: Vector3, color: Color) -> MeshInstance3D:
@@ -59,6 +60,11 @@ func apply_wind(node: Node) -> void:
 			for surface in mesh_node.mesh.get_surface_count():
 				var source := mesh_node.get_active_material(surface) as StandardMaterial3D
 				if source == null or source.albedo_texture == null:
+					continue
+				if song_garden == "grove" and source.resource_name.to_lower().contains("bark"):
+					var bark := ShaderMaterial.new()
+					bark.shader = preload("res://puzzles/birch_bark.gdshader")
+					mesh_node.set_surface_override_material(surface, bark)
 					continue
 				var wind := ShaderMaterial.new()
 				wind.shader = preload("res://puzzles/tree_wind.gdshader")

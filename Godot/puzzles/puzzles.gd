@@ -22,6 +22,8 @@ var player_positions: Array[Vector2i] = []
 var active_player_index := 0
 var player_lamps: Array[OmniLight3D] = []
 var split_transition: Tween
+var plank_press := false
+var plank_press_pos := Vector2.ZERO
 var crate: Node3D
 var gate: Node3D
 var pickable_props: Dictionary[Vector2i, MeshInstance3D] = {}
@@ -47,15 +49,14 @@ var hold_start_position := Vector2.ZERO
 const NO_CELL := Vector2i(-1, -1)
 var hover_ring := MeshInstance3D.new()
 var context_option: PanelContainer
+var level_menu := MenuButton.new()
 var music := AudioStreamPlayer.new()
 var finished := false
 
 func _ready() -> void:
-	music.stream = preload("res://audio/Harmony in Space.wav")
 	music.volume_db = -26.0
 	music.finished.connect(music.play)
 	add_child(music)
-	music.play()
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	environment.background_mode = Environment.BG_COLOR
@@ -122,7 +123,39 @@ func _ready() -> void:
 	hover_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hover_ring.hide()
 	add_child(hover_ring)
+	build_level_menu()
 	load_level(0, 0)
+
+func build_level_menu() -> void:
+	var overlay := CanvasLayer.new()
+	add_child(overlay)
+	overlay.add_child(level_menu)
+	level_menu.text = "Level"
+	level_menu.flat = false
+	level_menu.position = Vector2(14, 14)
+	level_menu.custom_minimum_size = Vector2(64, 34)
+	level_menu.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("#304940e8")
+	frame.set_corner_radius_all(10)
+	level_menu.add_theme_stylebox_override("normal", frame)
+	var popup := level_menu.get_popup()
+	for world in Campaign.WORLDS.size():
+		var chapter: Dictionary = Campaign.WORLDS[world]
+		for level in chapter.levels.size():
+			popup.add_radio_check_item("%s %d · %s" % [chapter.name, level + 1, chapter.levels[level].name])
+			popup.set_item_metadata(popup.item_count - 1, Vector2i(world, level))
+	level_menu.about_to_popup.connect(func():
+		hide_player_option()
+		hold_timer.stop()
+		hold_player_index = -1
+		for index in popup.item_count:
+			popup.set_item_checked(index, popup.get_item_metadata(index) == Vector2i(world_index, level_index))
+	)
+	popup.index_pressed.connect(func(index: int):
+		var destination: Vector2i = popup.get_item_metadata(index)
+		load_level(destination.x, destination.y)
+	)
 
 func load_level(world: int, level: int) -> void:
 	if movement != null and movement.is_valid():
@@ -137,6 +170,10 @@ func load_level(world: int, level: int) -> void:
 	level_index = level
 	var theme: Dictionary = Campaign.WORLDS[world]
 	var entry: Dictionary = theme.levels[level]
+	var track := load("res://audio/%s.wav" % entry.song) as AudioStream
+	if music.stream != track or not music.playing:
+		music.stream = track
+		music.play()
 	board = Board.new(entry)
 	state = board.initial_state()
 	state.append([])
@@ -152,6 +189,7 @@ func load_level(world: int, level: int) -> void:
 	environment.background_color = Color(entry.get("sky_bottom", theme.sky))
 	stage = Node3D.new()
 	add_child(stage)
+	plank_press = false
 	crate = null
 	slime = null
 	player_root = null
@@ -173,6 +211,11 @@ func load_level(world: int, level: int) -> void:
 		sun.light_energy = 0.13
 		environment.ambient_light_color = Color("#99a6cb")
 		environment.ambient_light_energy = 0.29
+	var motif: String = entry.get("landmark", "")
+	backdrop_material.set_shader_parameter("stars", motif in ["orbit", "well", "sleep"])
+	backdrop_material.set_shader_parameter("cloud_sea", motif in ["window", "shelter"])
+	backdrop_material.set_shader_parameter("sun_disc", motif in ["sunset", "arch"])
+	sun.light_color = Color("#ffc483") if motif in ["sunset", "arch", "apple"] else Color("#fff1d2")
 	if garden:
 		var courtyard: Node3D
 		if level_index == 0:
@@ -184,6 +227,7 @@ func load_level(world: int, level: int) -> void:
 				draw_tile(cell, level_stone(theme), level_accent(theme))
 			courtyard = preload("res://puzzles/eden2_garden.gd").new()
 		stage.add_child(courtyard)
+		courtyard.song_garden = entry.landmark
 		courtyard.build(board)
 	else:
 		for cell in board.tiles:
@@ -407,6 +451,8 @@ func voxel(parent: Node3D, at: Vector3, size: Vector3, tint: Color, glow := fals
 	return instance
 
 func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
+	if board.tiles[cell] == "H":
+		return
 	var at := point(cell)
 	if board.tiles[cell] == "+":
 		var stair := MeshInstance3D.new()
@@ -433,7 +479,10 @@ func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
 	tile.mesh = authored
 	match board.tiles[cell]:
 		"B":
-			crate = Kit.place(stage, Kit.Piece.PALLET, at, Vector3(0.7, 0.64, 0.7))
+			if board.has_bridge_gap:
+				crate = Kit.place(stage, Kit.Piece.TIMBER_BRIDGE, at + Vector3.UP * 0.2, Vector3.ONE, Vector3(0, PI / 2, 0))
+			else:
+				crate = Kit.place(stage, Kit.Piece.PALLET, at, Vector3(0.7, 0.64, 0.7))
 		"K":
 			var switch_button := Node3D.new()
 			stage.add_child(switch_button)
@@ -631,6 +680,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton:
 		return
 	if event.button_index == MOUSE_BUTTON_RIGHT:
+		plank_press = false
 		orbit_dragging = event.pressed
 		return
 	if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -641,6 +691,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if not event.pressed:
+		if plank_press:
+			plank_press = false
+			var toward_plank: Vector2i = state[1] - player_positions[active_player_index]
+			if event.position.distance_to(plank_press_pos) <= 8.0:
+				move(toward_plank)
+			elif player_at(event.position) == active_player_index or cell_at(event.position) == player_positions[active_player_index]:
+				move(-toward_plank, true)
+			return
 		if hold_player_index >= 0:
 			hold_timer.stop()
 			hold_player_index = -1
@@ -663,6 +721,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		hold_timer.start()
 		return
 	var selected := cell_at(event.position)
+	if board.has_bridge_gap and selected == state[1] and board.tiles[selected] != "H" and selected - player_positions[active_player_index] in Board.DIRECTIONS:
+		plank_press = true
+		plank_press_pos = event.position
+		return
 	if selected != NO_CELL:
 		move(selected - player_positions[active_player_index])
 
@@ -785,12 +847,12 @@ func on_player_hold_timeout() -> void:
 		return
 	show_player_option()
 
-func move(direction: Vector2i) -> void:
+func move(direction: Vector2i, pulling := false) -> void:
 	if finished or (movement != null and movement.is_running()):
 		return
 	state = make_player_state(active_player_index)
 	var previous := state
-	state = board.step(previous, direction)
+	state = board.pull_plank(previous, direction) if pulling else board.step(previous, direction)
 	if state == previous:
 		return
 	var origin: Vector2i = previous[0]
@@ -808,7 +870,10 @@ func move(direction: Vector2i) -> void:
 	, 0.0, 1.0, CUBE_ROLL_TIME)
 	player_positions[active_player_index] = destination
 	if crate != null and state[1] != previous[1]:
-		movement.parallel().tween_property(crate, "position", point(state[1]), CUBE_ROLL_TIME)
+		var rest := point(state[1])
+		if board.has_bridge_gap and board.tiles[state[1]] != "H":
+			rest.y += 0.2
+		movement.parallel().tween_property(crate, "position", rest, CUBE_ROLL_TIME)
 	update_objects()
 	movement.finished.connect(on_landed)
 
