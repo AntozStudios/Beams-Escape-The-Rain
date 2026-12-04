@@ -15,6 +15,12 @@ const PLANTING := {
 }
 
 func build(board) -> void:
+	var palette: Array = PLANTING[song_garden]
+	meadow_blade_material = ShaderMaterial.new()
+	meadow_blade_material.shader = MEADOW_WIND
+	meadow_blade_material.set_shader_parameter("low", Color(palette[0]).darkened(0.38))
+	meadow_blade_material.set_shader_parameter("green", Color(palette[0]))
+	meadow_blade_material.set_shader_parameter("gold", Color(palette[1]))
 	match song_garden:
 		"pool", "well", "stones":
 			reserved_ground.append(Rect2(-0.2,2.88,3.55,2.24))
@@ -27,9 +33,9 @@ func build(board) -> void:
 	# Keep Eden's raised soil banks, warm stone, grass cap, and open water channel.
 	block(Vector3(3.5, -1.02, 2), Vector3(9.0, 0.38, 7.0), SHADE)
 	block(Vector3(1.55, -0.55, 2), Vector3(4.45, 0.62, 6.35), STONE)
-	meadow_cap(board, Vector3(1.55, -0.22, 2), Vector3(4.45, 0.08, 6.35), Color(PLANTING[song_garden][0]))
+	meadow_cap(board, Vector3(1.55, -0.22, 2), Vector3(4.45, 0.08, 6.35))
 	block(Vector3(6.18, -0.55, 2), Vector3(3.50, 0.62, 6.35), STONE)
-	meadow_cap(board, Vector3(6.18, -0.22, 2), Vector3(3.50, 0.08, 6.35), Color(PLANTING[song_garden][0]))
+	meadow_cap(board, Vector3(6.18, -0.22, 2), Vector3(3.50, 0.08, 6.35))
 	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(4.05, -0.56, 2))
 	if song_garden != "pool":
 		apply_water_animation(stream)
@@ -94,13 +100,7 @@ func plant_banks(board) -> void:
 					var blooms := daisies if x < 4.0 else coral
 					blooms.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)), at))
 	var blades: Mesh = preload("res://art/models/coastal_grass.obj").duplicate()
-	var wind := ShaderMaterial.new()
-	wind.shader = MEADOW_WIND
-	var palette: Array = PLANTING[song_garden]
-	wind.set_shader_parameter("low", Color(palette[0]).darkened(0.38))
-	wind.set_shader_parameter("green", Color(palette[0]))
-	wind.set_shader_parameter("gold", Color(palette[1]))
-	blades.surface_set_material(0, wind)
+	blades.surface_set_material(0, meadow_blade_material)
 	plant_batch(blades, grass)
 	plant_batch(flower_mesh(Color(PLANTING[song_garden][2])), daisies)
 	plant_batch(flower_mesh(Color("#e79a89")), coral)

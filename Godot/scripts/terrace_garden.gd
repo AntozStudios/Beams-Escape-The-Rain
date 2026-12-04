@@ -3,6 +3,25 @@ extends Node3D
 const Kit := preload("res://scripts/level_kit.gd")
 const MeadowBlock := preload("res://art/voxel/meadow_block.tscn")
 const MeadowGrass := preload("res://art/voxel/meadow_grass.tscn")
+const MEADOW_TEXTURE := preload("res://art/textures/meadow_surface.png")
+const MEADOW_WIND_SHADER := preload("res://puzzles/spring_meadow.gdshader")
+const MeadowMaterials := preload("res://scripts/meadow_materials.gd")
+const EARTH_MEADOWS := [
+	{"cap": Color("#789d49"), "low": Color("#486b36"), "green": Color("#78a24b"), "gold": Color("#c7c365"), "shore": Color("#789d49"), "shore_light": Color("#9fba61")},
+	{"cap": Color("#628c49"), "low": Color("#3d6740"), "green": Color("#6f9951"), "gold": Color("#b9c16c"), "shore": Color("#628c49"), "shore_light": Color("#92b35e")},
+	{"cap": Color("#588b59"), "low": Color("#35664b"), "green": Color("#65a16a"), "gold": Color("#c5d287"), "shore": Color("#588b59"), "shore_light": Color("#8db983")},
+	{"cap": Color("#89974b"), "low": Color("#626f3b"), "green": Color("#929e4d"), "gold": Color("#d0c56f"), "shore": Color("#89974b"), "shore_light": Color("#b1b967")},
+]
+const SKY_MEADOWS := [
+	{"cap": Color("#8bb69e"), "low": Color("#536f68"), "green": Color("#8bb69e"), "gold": Color("#d4dfb6"), "shore": Color("#8bb69e"), "shore_light": Color("#c1d9b8")},
+	{"cap": Color("#81aaad"), "low": Color("#4d6e72"), "green": Color("#7fb4b2"), "gold": Color("#d0dfc7"), "shore": Color("#81aaad"), "shore_light": Color("#bad7c8")},
+]
+const EDEN_MEADOWS := [
+	{"cap": Color("#789d49"), "low": Color("#486b36"), "green": Color("#78a24b"), "gold": Color("#c7c365"), "shore": Color("#789d49"), "shore_light": Color("#9fba61")},
+	{"cap": Color("#739b52"), "low": Color("#456b43"), "green": Color("#79a45b"), "gold": Color("#d0ca7a"), "shore": Color("#739b52"), "shore_light": Color("#a6bf72")},
+	{"cap": Color("#668d5b"), "low": Color("#3f6650"), "green": Color("#6c9b65"), "gold": Color("#c4d18c"), "shore": Color("#668d5b"), "shore_light": Color("#9dbc83")},
+	{"cap": Color("#83994d"), "low": Color("#5a7040"), "green": Color("#8ca550"), "gold": Color("#d4c86e"), "shore": Color("#83994d"), "shore_light": Color("#b2bd68")},
+]
 const SHORE_GRID := 100
 const TERRAIN_STEP := 1.0
 const VOXEL_SIZE := 1.0
@@ -12,15 +31,18 @@ var terrain_middle := 0.0
 var meadow_blocks: Array[Transform3D] = []
 
 func build(plan, level: int, earth: bool, sky_world: bool = false) -> void:
+	var palette := grass_palette(level, earth, sky_world)
 	var middle := 3.5 - float(plan.centers.size()-1)*0.5
 	position = Vector3(0,-5.35,middle)
 	var islet := Vector3(7.0,0.24,-2.0)
 	var shore_mesh := create_shore_mesh(middle,float(level)*0.57)
 	var lake := place_mesh(shore_mesh,Vector3.ZERO,Vector3.ONE)
-	build_meadow_blocks()
+	build_meadow_blocks(palette)
 	var wash := ShaderMaterial.new()
 	wash.shader = preload("res://art/lakeshore.gdshader")
 	wash.set_shader_parameter("phase",float(level)*0.57)
+	wash.set_shader_parameter("meadow",palette.shore)
+	wash.set_shader_parameter("meadow_light",palette.shore_light)
 	if sky_world:
 		wash.set_shader_parameter("deep",Color("#59bbc1"))
 		wash.set_shader_parameter("lagoon",Color("#71d1c9"))
@@ -28,8 +50,6 @@ func build(plan, level: int, earth: bool, sky_world: bool = false) -> void:
 		wash.set_shader_parameter("sand",Color("#e9f3e9"))
 		wash.set_shader_parameter("wet_sand",Color("#b8d9d6"))
 		wash.set_shader_parameter("dune",Color("#d6e9e4"))
-		wash.set_shader_parameter("meadow",Color("#b5d8d2"))
-		wash.set_shader_parameter("meadow_light",Color("#e1f0de"))
 	var shore_center := to_global(islet)
 	wash.set_shader_parameter("islet_center",Vector2(shore_center.x,shore_center.z))
 	if sky_world:
@@ -46,6 +66,11 @@ func build(plan, level: int, earth: bool, sky_world: bool = false) -> void:
 	if not sky_world:
 		var ruin := place(Kit.Piece.RUIN,Vector3(6.5,0.0,plan.centers.size()*0.36),Vector3.ONE)
 		ruin.rotation.y = deg_to_rad(-18 if level % 2 else 12)
+
+func grass_palette(level: int, earth: bool, sky_world: bool) -> Dictionary:
+	var palettes: Array = SKY_MEADOWS if sky_world else (EARTH_MEADOWS if earth else EDEN_MEADOWS)
+	return palettes[posmod(level, palettes.size())]
+
 func build_meadows(level: int, middle: float, span: float) -> void:
 	var phase := float(level)*0.57
 	var rng := RandomNumberGenerator.new()
@@ -94,7 +119,7 @@ func build_meadows(level: int, middle: float, span: float) -> void:
 				rocks.append(Transform3D(Basis.IDENTITY,Vector3(rock_x,rock_y,rock_z)))
 	plant_voxels(rocks,Vector3.ONE,Color("#777b7d"))
 
-func build_meadow_blocks() -> void:
+func build_meadow_blocks(palette: Dictionary) -> void:
 	if meadow_blocks.is_empty():
 		return
 	var block := MeadowBlock.instantiate() as Node3D
@@ -106,7 +131,15 @@ func build_meadow_blocks() -> void:
 		soil_transforms.append(Transform3D(Basis.IDENTITY,transform.origin+soil.position))
 		cap_transforms.append(Transform3D(Basis.IDENTITY,transform.origin+grass_cap.position))
 	plant_batch(soil.mesh,soil_transforms,soil.material_override)
-	plant_batch(grass_cap.mesh,cap_transforms,grass_cap.material_override)
+	var wind := ShaderMaterial.new()
+	wind.shader = MEADOW_WIND_SHADER
+	wind.set_shader_parameter("low",palette.low)
+	wind.set_shader_parameter("green",palette.green)
+	wind.set_shader_parameter("gold",palette.gold)
+	var cap_material := MeadowMaterials.make_ground_material(MEADOW_TEXTURE,wind,Vector2.ONE/2.4)
+	var cap_mesh := grass_cap.mesh.duplicate() as BoxMesh
+	cap_mesh.material = cap_material
+	plant_batch(cap_mesh,cap_transforms)
 	block.free()
 	var grass := MeadowGrass.instantiate() as Node3D
 	var blade_a := grass.get_node("BladeA") as MeshInstance3D
@@ -122,9 +155,9 @@ func build_meadow_blocks() -> void:
 		blades_a.append(Transform3D(Basis.IDENTITY,transform.origin+blade_a.position))
 		blades_b.append(Transform3D(Basis.IDENTITY,transform.origin+blade_b.position))
 		blades_c.append(Transform3D(Basis.IDENTITY,transform.origin+blade_c.position))
-	plant_batch(blade_a.mesh,blades_a,blade_a.material_override)
-	plant_batch(blade_b.mesh,blades_b,blade_b.material_override)
-	plant_batch(blade_c.mesh,blades_c,blade_c.material_override)
+	plant_batch(blade_a.mesh,blades_a,wind)
+	plant_batch(blade_b.mesh,blades_b,wind)
+	plant_batch(blade_c.mesh,blades_c,wind)
 	grass.free()
 
 func build_voxel_flower(at: Vector3) -> void:

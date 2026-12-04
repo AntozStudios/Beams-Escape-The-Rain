@@ -5,7 +5,8 @@ const Kit := preload("res://scripts/level_kit.gd")
 const WATER_SHADER := preload("res://puzzles/garden_water.gdshader")
 const WATERFALL_SHADER := preload("res://puzzles/garden_waterfall.gdshader")
 const MEADOW_TEXTURE := preload("res://art/textures/meadow_surface.png")
-const MEADOW_GROUND_SHADER := preload("res://puzzles/meadow_ground.gdshader")
+const MeadowMaterials := preload("res://scripts/meadow_materials.gd")
+const SPRING_GRASS_COLOR := Color(0.49, 0.69, 0.19)
 const STONE := Color("#dcbf98")
 const TRIM := Color("#e2ccaa")
 const SHADE := Color("#a57960")
@@ -15,6 +16,7 @@ const LEAF := Color("#658769")
 const TILE := Color("#ae6651")
 var song_garden := ""
 var materials := {}
+var meadow_blade_material: ShaderMaterial
 
 func solid(mesh: PrimitiveMesh, at: Vector3, color: Color) -> MeshInstance3D:
 	if not materials.has(color):
@@ -48,15 +50,10 @@ var tree_sites: Array[Vector2i] = []
 var reserved_ground: Array[Rect2] = []
 
 # Only grass caps supply planting sites. Reject paths, props and cropped edge cells.
-func meadow_cap(board, center: Vector3, size: Vector3, color: Color) -> void:
+func meadow_cap(board, center: Vector3, size: Vector3) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	var material := ShaderMaterial.new()
-	material.shader = MEADOW_GROUND_SHADER
-	var reference := Color("#7a9c45")
-	material.set_shader_parameter("meadow_texture", MEADOW_TEXTURE)
-	material.set_shader_parameter("tint_ratio", Vector3(color.r / reference.r, color.g / reference.g, color.b / reference.b))
-	material.set_shader_parameter("uv_repeat", Vector2(size.x / 2.4, size.z / 2.4))
+	var material := MeadowMaterials.make_ground_material(MEADOW_TEXTURE, meadow_blade_material, Vector2(size.x / 2.4, size.z / 2.4))
 	var cap := MeshInstance3D.new()
 	cap.mesh = mesh
 	cap.material_override = material
@@ -130,6 +127,9 @@ func apply_water_animation(instance: MeshInstance3D, waterfall := false) -> void
 		instance.set_surface_override_material(surface, animated)
 
 func build(board) -> void:
+	meadow_blade_material = ShaderMaterial.new()
+	meadow_blade_material.shader = preload("res://puzzles/spring_meadow.gdshader")
+	meadow_blade_material.set_shader_parameter("green", SPRING_GRASS_COLOR)
 	# Foundations and planted banks leave a continuous channel between them.
 	block(Vector3(7, -0.62, 2), Vector3(1.13, 0.88, 1.15), STONE)
 	block(Vector3(6.91, -1.02, 2), Vector3(1.54, 0.38, 1.5), SHADE)
@@ -137,7 +137,7 @@ func build(board) -> void:
 	reserved_ground.append(Rect2(2.05,-1.62,1.9,1.44))
 	for x in [1.0, 5.0]:
 		block(Vector3(x, -0.55, 2), Vector3(3.28, 0.62, 6.35), STONE)
-		meadow_cap(board, Vector3(x, -0.22, 2), Vector3(3.28, 0.08, 6.35), Color("#73943e"))
+		meadow_cap(board, Vector3(x, -0.22, 2), Vector3(3.28, 0.08, 6.35))
 	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(3, -0.55, 2))
 	apply_water_animation(stream)
 	var waterfall := Kit.place(self, Kit.Piece.GARDEN_WATERFALL, Vector3(3, -0.49, 5.015))
@@ -209,9 +209,7 @@ func plant_banks(board) -> void:
 					var flowers := daisies if x < 3.0 else coral
 					flowers.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)),at))
 	var blades: Mesh = preload("res://art/models/coastal_grass.obj").duplicate()
-	var wind := ShaderMaterial.new()
-	wind.shader = preload("res://puzzles/spring_meadow.gdshader")
-	blades.surface_set_material(0,wind)
+	blades.surface_set_material(0, meadow_blade_material)
 	plant_batch(blades,grass)
 	plant_batch(flower_mesh(Color("#fff1cc")),daisies)
 	plant_batch(flower_mesh(Color("#e79a89")),coral)

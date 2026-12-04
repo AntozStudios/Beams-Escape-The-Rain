@@ -2,13 +2,15 @@ shader_type spatial;
 render_mode diffuse_burley, specular_disabled;
 
 uniform sampler2D meadow_texture : source_color, repeat_enable, filter_linear_mipmap;
-uniform vec3 tint_ratio = vec3(1.0);
 uniform vec2 uv_repeat = vec2(1.0);
+uniform vec4 grass_color : source_color = vec4(0.49, 0.69, 0.19, 1.0);
 
 void fragment() {
 	vec3 texel = texture(meadow_texture, UV * uv_repeat).rgb;
-	// Shift only green-dominant grass. Flower accents keep their painted colors.
-	float grass_mask = smoothstep(0.025, 0.12, texel.g - max(texel.r, texel.b));
-	ALBEDO = mix(texel, min(texel * tint_ratio, vec3(1.0)), grass_mask);
+	// Retint only grass-colored texels; keep soil flecks and painted accents intact.
+	float grass_mask = smoothstep(-0.01, 0.075, texel.g - max(texel.r, texel.b));
+	float texture_light = dot(texel, vec3(0.299, 0.587, 0.114));
+	vec3 texture_shade = grass_color.rgb * mix(0.72, 1.22, texture_light);
+	ALBEDO = mix(texel, texture_shade, grass_mask);
 	ROUGHNESS = 1.0;
 }
