@@ -88,6 +88,9 @@ func build(board) -> void:
 			for site in [Vector2(-1,1),Vector2(-1,3),Vector2(3,-1)]:
 				orchard_tree(site.x,site.y,-0.18,0.72)
 
+	var horizon := preload("res://puzzles/eden_horizon.gd").new()
+	add_child(horizon)
+	horizon.build(self,song_garden)
 	add_landmark(song_garden, board)
 	plant_banks(board, song_garden.hash(), 4.0, Color(palette[2]))
 

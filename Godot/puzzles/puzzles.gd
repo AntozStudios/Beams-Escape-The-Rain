@@ -163,6 +163,8 @@ func build_level_menu() -> void:
 	frame.set_corner_radius_all(10)
 	level_menu.add_theme_stylebox_override("normal", frame)
 	var popup := level_menu.get_popup()
+	popup.add_item("Level neu starten")
+	var restart_index := popup.item_count - 1
 	for world in Campaign.WORLDS.size():
 		var chapter: Dictionary = Campaign.WORLDS[world]
 		popup.add_separator("Kapitel %d · %s" % [world + 1, chapter.name])
@@ -184,11 +186,14 @@ func build_level_menu() -> void:
 		hold_timer.stop()
 		hold_player_index = -1
 		for index in popup.item_count:
-			if popup.is_item_separator(index):
+			if index == restart_index or popup.is_item_separator(index):
 				continue
 			popup.set_item_checked(index, popup.get_item_metadata(index) == Vector2i(world_index, level_index))
 	)
 	popup.index_pressed.connect(func(index: int):
+		if index == restart_index:
+			load_level(world_index,level_index)
+			return
 		var destination: Vector2i = popup.get_item_metadata(index)
 		load_level(destination.x, destination.y)
 	)
@@ -383,6 +388,16 @@ func load_level(world: int, level: int) -> void:
 		stage.add_child(courtyard)
 		courtyard.song_garden = entry.get("landscape",entry.landmark)
 		courtyard.build(board)
+		if level_index == 0:
+			draw_tile(board.initial_box,level_stone(theme),level_accent(theme))
+		for cell: Vector2i in board.tiles:
+			if board.tiles[cell] == "H":
+				# A recessed bed and rim make an empty socket readable on grass and water.
+				var at := point(cell)
+				voxel(stage,at+Vector3.DOWN*0.14,Vector3(0.94,0.045,0.94),Color("#394953"))
+				for side in [-1,1]:
+					voxel(stage,at+Vector3(side*0.46,-0.085,0),Vector3(0.055,0.08,0.95),Color("#84785b"))
+					voxel(stage,at+Vector3(0,-0.085,side*0.46),Vector3(0.88,0.08,0.055),Color("#84785b"))
 		if level_index > 0:
 			for cell: Vector2i in board.tiles:
 				if board.tiles[cell] == "." and courtyard.timber_crossing(cell):
@@ -585,6 +600,8 @@ func frame_board() -> void:
 	var garden: bool = Campaign.WORLDS[world_index].levels[level_index].get("garden", false)
 	if garden and level_index == 0:
 		center = Vector3(3.05, 0.45, 0.42)
+	if garden and level_index > 0:
+		center += Vector3(0,0.6,-0.95)
 	camera_target = center
 	var size := get_viewport().get_visible_rect().size
 	if world_index > 0:
@@ -592,7 +609,7 @@ func frame_board() -> void:
 	elif initial_view_width == 0.0 or initial_view_width > 15.0:
 		initial_view_width = 10.1 if garden and level_index == 0 else (bounds.z - bounds.x + bounds.w - bounds.y + 2.0) / sqrt(2.0) + 3.3
 	camera.size = maxf(8.5, initial_view_width * maxf(1.0, size.y / maxf(size.x, 1.0)) * 1.13) * zoom_factor
-	if garden and level_index == 0:
+	if garden:
 		camera.size *= 1.36
 	var quad := backdrop.mesh as QuadMesh
 	quad.size = Vector2(camera.size * size.x / maxf(size.y, 1.0), camera.size) * 1.15

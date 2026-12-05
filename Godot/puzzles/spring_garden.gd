@@ -299,6 +299,8 @@ func build(board) -> void:
 	for cell: Vector2i in board.tiles:
 		var y: float = board.heights[cell]
 		var at := Vector3(cell.x, y, cell.y)
+		if board.tiles[cell] in ["H","B"]:
+			continue
 		if cell.x == 3:
 			Kit.place_on_surface(self, Kit.Piece.TIMBER_BRIDGE, at, Vector3.ONE, Vector3(0, PI / 2, 0))
 		elif board.tiles[cell] == "+":
