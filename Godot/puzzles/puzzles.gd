@@ -53,18 +53,19 @@ var level_menu := MenuButton.new()
 var settings_panel: PanelContainer
 var music_setting: HSlider
 var sound_setting: HSlider
-var sound_effect_gain_db := 0.0
+var music_enabled := true
+var sfx_enabled := true
+var sound_effect_gain_db := -6.0
 var music := AudioStreamPlayer.new()
-var waterfall_ambience := AudioStreamPlayer.new()
+var ambience := AudioStreamPlayer.new()
 var finished := false
 
 func _ready() -> void:
 	music.volume_db = -26.0
 	music.finished.connect(music.play)
 	add_child(music)
-	waterfall_ambience.volume_db = -6.0
-	waterfall_ambience.finished.connect(waterfall_ambience.play)
-	add_child(waterfall_ambience)
+	ambience.volume_db = -18.0
+	add_child(ambience)
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	environment.background_mode = Environment.BG_COLOR
@@ -190,7 +191,7 @@ func build_settings_menu(overlay: CanvasLayer) -> void:
 	column.add_theme_constant_override("separation", 8)
 	settings_panel.add_child(column)
 	var heading := Label.new()
-	heading.text = "Musik und Sound"
+	heading.text = "Musik und VFX"
 	column.add_child(heading)
 	var music_row := HBoxContainer.new()
 	column.add_child(music_row)
@@ -205,12 +206,23 @@ func build_settings_menu(overlay: CanvasLayer) -> void:
 	music_setting.value = music.volume_db
 	music_setting.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	music_row.add_child(music_setting)
-	music_setting.value_changed.connect(func(value: float): music.volume_db = value)
+	var music_toggle := CheckButton.new()
+	music_toggle.button_pressed = true
+	music_toggle.tooltip_text = "Musik ein oder aus"
+	music_row.add_child(music_toggle)
+	music_setting.value_changed.connect(func(value: float):
+		if music_enabled:
+			music.volume_db = value
+	)
+	music_toggle.toggled.connect(func(enabled: bool):
+		music_enabled = enabled
+		music.volume_db = music_setting.value if enabled else -80.0
+	)
 	var sound_row := HBoxContainer.new()
 	column.add_child(sound_row)
 	var sound_label := Label.new()
-	sound_label.text = "Soundeffekte"
-	sound_label.custom_minimum_size.x = 88
+	sound_label.text = "VFX"
+	sound_label.custom_minimum_size.x = 64
 	sound_row.add_child(sound_label)
 	sound_setting = HSlider.new()
 	sound_setting.min_value = -30
@@ -219,9 +231,17 @@ func build_settings_menu(overlay: CanvasLayer) -> void:
 	sound_setting.value = sound_effect_gain_db
 	sound_setting.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sound_row.add_child(sound_setting)
+	var sound_toggle := CheckButton.new()
+	sound_toggle.button_pressed = true
+	sound_toggle.tooltip_text = "VFX ein oder aus"
+	sound_row.add_child(sound_toggle)
 	sound_setting.value_changed.connect(func(value: float):
 		sound_effect_gain_db = value
-		waterfall_ambience.volume_db = -6.0 + value
+		update_sound_mix()
+	)
+	sound_toggle.toggled.connect(func(enabled: bool):
+		sfx_enabled = enabled
+		update_sound_mix()
 	)
 	var close := Button.new()
 	close.text = "Fertig"
@@ -232,6 +252,13 @@ func build_settings_menu(overlay: CanvasLayer) -> void:
 	button.pressed.connect(func():
 		settings_panel.visible = not settings_panel.visible
 	)
+	update_sound_mix()
+
+func update_sound_mix() -> void:
+	ambience.volume_db = -12.0 + sound_effect_gain_db if sfx_enabled else -80.0
+	for player in get_tree().get_nodes_in_group("mechanism_sounds"):
+		if player is AudioStreamPlayer3D:
+			player.volume_db = player.get_meta("base_volume_db", -12.0) + sound_effect_gain_db if sfx_enabled else -80.0
 
 func load_level(world: int, level: int) -> void:
 	if movement != null and movement.is_valid():
@@ -247,13 +274,15 @@ func load_level(world: int, level: int) -> void:
 	var theme: Dictionary = Campaign.WORLDS[world]
 	var entry: Dictionary = theme.levels[level]
 	var track := load("res://audio/%s.wav" % entry.song) as AudioStream
-	if world == 0 and level == 0:
-		var waterfall_track := load("res://audio/waterfall_eden.wav") as AudioStreamWAV
-		waterfall_ambience.stream = waterfall_track
-		waterfall_ambience.stop()
-		waterfall_ambience.play()
-	elif waterfall_ambience.playing:
-		waterfall_ambience.stop()
+	var ambience_track := load("res://audio/vfx/%s.wav" % entry.vfx) as AudioStreamWAV
+	ambience_track.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	ambience_track.loop_begin = 0
+	ambience_track.loop_end = roundi(ambience_track.get_length() * ambience_track.mix_rate)
+	if ambience.stream != ambience_track or not ambience.playing:
+		ambience.stop()
+		ambience.stream = ambience_track
+		update_sound_mix()
+		ambience.play()
 	if music.stream != track or not music.playing:
 		music.stream = track
 		music.play()
@@ -745,7 +774,9 @@ func update_split_formation() -> void:
 func play_mechanism_sound(source: Node3D, sound: AudioStream, volume: float) -> void:
 	var player := AudioStreamPlayer3D.new()
 	player.stream = sound
-	player.volume_db = volume + sound_effect_gain_db
+	player.set_meta("base_volume_db", volume)
+	player.add_to_group("mechanism_sounds")
+	player.volume_db = volume + sound_effect_gain_db if sfx_enabled else -80.0
 	player.unit_size = 16.0
 	source.add_child(player)
 	player.finished.connect(player.queue_free)
