@@ -416,12 +416,14 @@ func frame_board() -> void:
 	var center := Vector3((bounds.x + bounds.z) * 0.5, 0.0, (bounds.y + bounds.w) * 0.5)
 	var garden: bool = Campaign.WORLDS[world_index].levels[level_index].get("garden", false)
 	if garden and level_index == 0:
-		center = Vector3(3.35, 0.12, 2.12)
+		center = Vector3(3.05, 0.45, 0.42)
 	camera_target = center
 	var size := get_viewport().get_visible_rect().size
 	if initial_view_width == 0.0:
 		initial_view_width = 10.1 if garden and level_index == 0 else (bounds.z - bounds.x + bounds.w - bounds.y + 2.0) / sqrt(2.0) + 3.3
 	camera.size = maxf(8.5, initial_view_width * maxf(1.0, size.y / maxf(size.x, 1.0)) * 1.13) * zoom_factor
+	if garden and level_index == 0:
+		camera.size *= 1.36
 	var quad := backdrop.mesh as QuadMesh
 	quad.size = Vector2(camera.size * size.x / maxf(size.y, 1.0), camera.size) * 1.15
 	position_camera()

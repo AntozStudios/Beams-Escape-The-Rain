@@ -59,6 +59,7 @@ func meadow_cap(board, center: Vector3, size: Vector3) -> void:
 	var material := MeadowMaterials.make_ground_material(MEADOW_TEXTURE, meadow_blade_material, Vector2(size.x / 2.4, size.z / 2.4))
 	var cap := MeshInstance3D.new()
 	cap.mesh = mesh
+	material.set_shader_parameter("continuous", song_garden == "orbit")
 	cap.material_override = material
 	cap.position = center
 	add_child(cap)
@@ -130,6 +131,126 @@ func apply_water_animation(instance: MeshInstance3D, waterfall := false) -> void
 		animated.set_shader_parameter("albedo_texture", source.albedo_texture)
 		instance.set_surface_override_material(surface, animated)
 
+const GRASS_SPACING := 0.093
+
+func meadow_wave(at: Vector3) -> float:
+	return sin(at.x*1.6 + at.z*0.84) * cos(at.z*1.12)
+
+func grass_pose(at: Vector3, wave: float, river_x: float, rng: RandomNumberGenerator) -> Transform3D:
+	var height := rng.randf_range(0.61,0.89) + wave*0.17
+	if absf(at.x-river_x) < 0.8:
+		height *= 1.35
+	return Transform3D(Basis(Vector3.UP,rng.randf_range(-PI,PI)).scaled(Vector3(0.68,height,0.68)),at)
+
+var mountains: Node3D
+
+func build_back_mountains(board) -> void:
+	mountains = Node3D.new()
+	add_child(mountains)
+	var cliffs := MeshInstance3D.new()
+	cliffs.mesh = preload("res://art/models/eden_ravine.obj")
+	add_child(cliffs)
+	var peaks := MeshInstance3D.new()
+	peaks.mesh = preload("res://art/models/eden_peaks.obj")
+	mountains.add_child(peaks)
+	dress_ledges(cliffs, board)
+	dress_ledges(peaks, board)
+	for site in [[1.55,3.1,-4.78,0.63],[-0.55,2.15,-3.88,0.57],[0.51,2.19,-3.15,0.64],[-0.84,0.91,-2.57,0.7],[0.37,0.42,-2.2,0.52],[4.45,2.42,-4.78,0.55],[6.55,1.48,-3.88,0.45],[5.49,1.51,-3.15,0.51],[6.84,0.54,-2.57,0.48]]:
+		var tree := preload("res://art/quaternius_trees/CommonTree_1.gltf").instantiate() as Node3D
+		tree.position = Vector3(site[0],site[1],site[2])
+		tree.scale = Vector3.ONE * (0.46 * float(site[3]))
+		tree.rotation.y = site[0]
+		apply_wind(tree)
+		for branch in tree.find_children("*","MeshInstance3D",true,false):
+			for i in branch.mesh.get_surface_count():
+				var leaves := branch.get_surface_override_material(i) as ShaderMaterial
+				if leaves:
+					leaves.set_shader_parameter("autumn", 0.5 + 0.48*sin(float(site[0])*3.1))
+		mountains.add_child(tree)
+	# Cross sections in downstream order: z, elevation, half-width, lateral bend.
+	watercourse(mountains, [[-5.16,2.78,0.42,0],[-3.89,2.75,0.6,-0.08],[-3.68,2.59,0.66,-0.08],[-3.52,1.16,0.76,-0.04],[-3.12,1.13,0.51,0.14],[-2.79,1.12,0.63,0.19],[-2.58,0.93,0.69,0.17],[-2.35,-0.39,0.82,0]])
+	watercourse(self, [[-2.35,-0.39,0.82,0],[-1.15,-0.39,0.37,0],[5.18,-0.39,0.37,0],[5.82,-0.43,0.42,0],[6.12,-0.73,0.44,0],[6.34,-3.4,0.49,0]])
+
+# Plant only on the flat turf faces of the authored cliff meshes.
+func dress_ledges(cliff: MeshInstance3D, board) -> void:
+	var grass: Array[Transform3D] = []
+	var blooms: Array[Transform3D] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 421
+	var turf := MeadowMaterials.make_ground_material(MEADOW_TEXTURE, meadow_blade_material, Vector2.ONE)
+	turf.set_shader_parameter("continuous", true)
+	# Sample the uppermost turf once per grid cell, even where ledges overlap.
+	var roots := {}
+	for surface in cliff.mesh.get_surface_count():
+		var mat := cliff.get_active_material(surface) as StandardMaterial3D
+		if mat == null or mat.albedo_color.g <= mat.albedo_color.b * 1.25:
+			continue
+		cliff.set_surface_override_material(surface, turf)
+		var arrays := cliff.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in range(0,indices.size(),3):
+			var a := vertices[indices[i]]
+			var b := vertices[indices[i+1]]
+			var c := vertices[indices[i+2]]
+			var low := a.min(b).min(c) / GRASS_SPACING
+			var high := a.max(b).max(c) / GRASS_SPACING
+			for x in range(floori(low.x),ceili(high.x)):
+				for z in range(floori(low.z),ceili(high.z)):
+					var key := Vector2i(x,z)
+					var jitter := Vector2(hash(key)%101,hash(key+Vector2i.UP)%101)*0.006
+					var root := (Vector2(key)+Vector2.ONE*0.2+jitter)*GRASS_SPACING
+					if banks[0].has_point(root) or banks[1].has_point(root) or ground_blocked(board,root):
+						continue
+					if absf(root.x-3.0) < (0.85 if root.y < -1.36 else 0.42):
+						continue
+					var hit = Geometry3D.ray_intersects_triangle(Vector3(root.x,10,root.y),Vector3.DOWN,a,b,c)
+					if hit != null and (not roots.has(key) or hit.y > roots[key].y):
+						roots[key] = hit
+	for at: Vector3 in roots.values():
+		var wave := meadow_wave(at)
+		grass.append(grass_pose(at,wave,3.0,rng))
+		if wave > 0.30 and rng.randf() < 0.026:
+			blooms.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU),at))
+	var blades: Mesh = preload("res://art/models/coastal_grass.obj").duplicate()
+	blades.surface_set_material(0, meadow_blade_material)
+	plant_batch(blades, grass, cliff)
+	plant_batch(flower_mesh(Color("#ffdc99")), blooms, cliff)
+
+func _process(_delta: float) -> void:
+	if mountains != null:
+		var view := get_viewport().get_camera_3d()
+		if view:
+			mountains.visible = view.global_transform.basis.z.z > -0.28
+
+func watercourse(parent: Node3D, sections: Array) -> void:
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var distance := 0.0
+	var previous := Vector3.ZERO
+	for i in sections.size():
+		var row: Array = sections[i]
+		var center := Vector3(3.0+row[3],row[1],row[0])
+		if i > 0:
+			distance += center.distance_to(previous)
+		previous = center
+		for j in 25:
+			var u := j / 24.0
+			mesh.set_uv(Vector2(u,distance))
+			mesh.add_vertex(center + Vector3((2*u-1)*row[2],0,0.04*sin(j*1.7)+0.09*sin(PI*u)))
+			if i > 0 and j > 0:
+				var k := i*25+j
+				for index in [k-26,k-25,k,k-26,k,k-1]:
+					mesh.add_index(index)
+	mesh.generate_normals()
+	var flow := ShaderMaterial.new()
+	flow.shader = preload("res://puzzles/eden_cascade.gdshader")
+	var ribbon := MeshInstance3D.new()
+	ribbon.mesh = mesh.commit()
+	ribbon.material_override = flow
+	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ribbon)
+
 func build(board) -> void:
 	meadow_blade_material = ShaderMaterial.new()
 	meadow_blade_material.shader = preload("res://puzzles/spring_meadow.gdshader")
@@ -141,19 +262,8 @@ func build(board) -> void:
 	reserved_ground.append(Rect2(2.05,-1.62,1.9,1.44))
 	for x in [1.0, 5.0]:
 		block(Vector3(x, -0.55, 2), Vector3(3.28, 0.62, 6.35), STONE)
-		meadow_cap(board, Vector3(x, -0.22, 2), Vector3(3.28, 0.08, 6.35))
-	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(3, -0.55, 2))
-	apply_water_animation(stream)
-	var waterfall := Kit.place(self, Kit.Piece.GARDEN_WATERFALL, Vector3(3, -0.49, 5.015))
-	apply_water_animation(waterfall, true)
-	# At the outfall the stream drops into a stone collecting basin.
-	block(Vector3(3, -0.65, 4.95), Vector3(0.72, 0.36, 0.08), SHADE)
-	block(Vector3(3, -0.79, 5.12), Vector3(1.25, 0.10, 0.48), SHADE)
-	var pool_water := Kit.place(self, Kit.Piece.GARDEN_POOL_WATER, Vector3(3, -0.735, 5.12))
-	apply_water_animation(pool_water)
-	block(Vector3(3, -0.71, 5.4), Vector3(1.45, 0.25, 0.12), TRIM)
-	for x in [2.33, 3.67]:
-		block(Vector3(x, -0.71, 5.15), Vector3(0.12, 0.25, 0.5), TRIM)
+		meadow_cap(board, Vector3(x + signf(x-3.0)*0.21, -0.22, 2.08), Vector3(3.70, 0.08, 6.88))
+	build_back_mountains(board)
 	for cell: Vector2i in board.tiles:
 		var y: float = board.heights[cell]
 		var at := Vector3(cell.x, y, cell.y)
@@ -176,9 +286,7 @@ func build(board) -> void:
 		var still := source.duplicate() as StandardMaterial3D
 		still.roughness = 0.3
 		spring_water.set_surface_override_material(surface, still)
-	for z in [-0.05,1.9,3.8,4.7]:
-		block(Vector3(3.12,-0.465,z),Vector3(0.20,0.013,0.035),Color("#8ad8bf"))
-	for entry in [[5.5,-0.6,1.13]]:
+	for entry in [[6.0,-0.6,1.0]]:
 		orchard_tree(entry[0],entry[1],-0.18,entry[2])
 	shrine_footprint = reserved_ground[0].grow(0.13)
 	plant_banks(board)
@@ -194,8 +302,8 @@ func plant_banks(board, planting_seed := 8714, river_x := 3.0, petals := Color("
 	var daisies: Array[Transform3D] = []
 	var coral: Array[Transform3D] = []
 	for bank in banks:
-		var columns := ceili(bank.size.x / 0.093)
-		var rows := ceili(bank.size.y / 0.093)
+		var columns := ceili(bank.size.x / GRASS_SPACING)
+		var rows := ceili(bank.size.y / GRASS_SPACING)
 		for column in columns:
 			for row in rows:
 				var x := bank.position.x + (column + rng.randf_range(0.2, 0.8)) * bank.size.x / columns
@@ -204,12 +312,8 @@ func plant_banks(board, planting_seed := 8714, river_x := 3.0, petals := Color("
 				if ground_blocked(board, root):
 					continue
 				var at := Vector3(x,-0.18,z)
-				var wave := sin(x*1.6 + z*0.84) * cos(z*1.12)
-				var height := rng.randf_range(0.61,0.89) + wave*0.17
-				if absf(x-river_x) < 0.8:
-					height *= 1.35
-				var basis := Basis(Vector3.UP,rng.randf_range(-PI,PI)).scaled(Vector3(0.68,height,0.68))
-				grass.append(Transform3D(basis,at))
+				var wave := meadow_wave(at)
+				grass.append(grass_pose(at,wave,river_x,rng))
 				if wave > 0.30 and rng.randf() < 0.026:
 					var flowers := daisies if x < river_x else coral
 					flowers.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)),at))
@@ -252,7 +356,7 @@ func flower_mesh(petals: Color) -> Mesh:
 		flower.surface_set_material(index,wind)
 	return flower
 
-func plant_batch(mesh: Mesh, transforms: Array[Transform3D]) -> void:
+func plant_batch(mesh: Mesh, transforms: Array[Transform3D], host: Node3D = null) -> void:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
@@ -261,4 +365,7 @@ func plant_batch(mesh: Mesh, transforms: Array[Transform3D]) -> void:
 		batch.set_instance_transform(i,transforms[i])
 	var plants := MultiMeshInstance3D.new()
 	plants.multimesh = batch
-	add_child(plants)
+	if host:
+		host.add_child(plants)
+	else:
+		add_child(plants)
