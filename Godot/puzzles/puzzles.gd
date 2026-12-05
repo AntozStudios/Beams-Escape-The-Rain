@@ -927,6 +927,24 @@ func cell_at(screen_position: Vector2) -> Vector2i:
 	var ray := camera.project_ray_normal(screen_position)
 	var nearest := INF
 	var selected := NO_CELL
+	# A raised neighbour or a prop's bounding box can cover the centre
+	# of a walkable tile in projection. Prefer a deliberate centre hit.
+	var active: Vector2i = player_positions[active_player_index]
+	var best_offset := 0.32 * 0.32
+	for direction: Vector2i in Board.DIRECTIONS:
+		var neighbour := active + direction
+		if not board.can_walk(active, neighbour, state):
+			continue
+		var centre := point(neighbour)
+		if absf(ray.y) < 0.0001:
+			continue
+		var projected := origin + ray * ((centre.y - origin.y) / ray.y)
+		var offset := projected.distance_squared_to(centre)
+		if offset < best_offset:
+			best_offset = offset
+			selected = neighbour
+	if selected != NO_CELL:
+		return selected
 	for cell: Vector2i in board.tiles:
 		var surface := point(cell)
 		var bottom := surface.y - 0.2 if surface.y > 0.0 else -0.63

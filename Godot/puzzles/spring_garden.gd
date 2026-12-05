@@ -175,6 +175,12 @@ func build_back_mountains(board) -> void:
 	watercourse(self, profile, join, profile.size()-1)
 
 # Plant only on the flat turf faces of the authored cliff meshes.
+func inside_bank(root: Vector2) -> bool:
+	for bank in banks:
+		if bank.has_point(root):
+			return true
+	return false
+
 func dress_ledges(cliff: MeshInstance3D, board) -> void:
 	var grass: Array[Transform3D] = []
 	var blooms: Array[Transform3D] = []
@@ -203,7 +209,8 @@ func dress_ledges(cliff: MeshInstance3D, board) -> void:
 					var key := Vector2i(x,z)
 					var jitter := Vector2(hash(key)%101,hash(key+Vector2i.UP)%101)*0.006
 					var root := (Vector2(key)+Vector2.ONE*0.2+jitter)*GRASS_SPACING
-					if banks[0].has_point(root) or banks[1].has_point(root) or ground_blocked(board,root):
+					var board_root := Vector2(root.x * scale.x + position.x, root.y * scale.z + position.z)
+					if inside_bank(root) or ground_blocked(board,board_root):
 						continue
 					if absf(root.x-3.0) < (0.85 if root.y < -1.36 else 0.42):
 						continue

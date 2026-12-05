@@ -1,7 +1,6 @@
 extends "res://puzzles/spring_garden.gd"
 
 const Spring := preload("res://puzzles/spring_garden.gd")
-const Layout := preload("res://puzzles/board.gd")
 
 func landscape(board, entry: Dictionary, chapter: int, index: int) -> void:
 	var depth: int = entry.rows.size()
@@ -18,10 +17,14 @@ func landscape(board, entry: Dictionary, chapter: int, index: int) -> void:
 	add_child(ravine)
 	ravine.meadow_blade_material = meadow_blade_material
 	ravine.song_garden = "orbit"
-	ravine.build_back_mountains(Layout.new(Layout.Campaign.WORLDS[0].levels[0]))
 	var stretch := (depth + 2.0)/6.8
 	ravine.scale = Vector3(2.0,1.0,stretch)
 	ravine.position.z = (depth-1)*0.5 - 2.0*stretch
+	# The meadow and pits are owned by this garden. Exclude their complete
+	# footprint in the ravine's local space before sampling its ledges.
+	var corner := ravine.transform.affine_inverse() * Vector3(-1.5,0,-1.5)
+	ravine.banks.append(Rect2(corner.x,corner.z,15.0/ravine.scale.x,(depth+2.0)/stretch))
+	ravine.build_back_mountains(board)
 	if board.tiles.has(board.rotor):
 		clear_grass(Vector3(board.rotor.x,0,board.rotor.y),Vector2(1.68,1.68))
 	# Cut the banks around the stream and the actual moving/fillable pits.
