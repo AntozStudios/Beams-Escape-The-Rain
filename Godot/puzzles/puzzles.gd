@@ -58,14 +58,27 @@ var sfx_enabled := true
 var sound_effect_gain_db := -6.0
 var music := AudioStreamPlayer.new()
 var ambience := AudioStreamPlayer.new()
+var wildlife := AudioStreamPlayer.new()
+var call_timer := Timer.new()
+var species := ""
+var last_call := -1
+var nature_rng := RandomNumberGenerator.new()
+const WILDLIFE := {
+	"02": "bird", "03": "dove", "04": "bird", "05": "cricket",
+	"06": "owl", "08": "peck", "09": "frog", "12": "bee",
+	"14": "swallow", "15": "cricket", "17": "dove", "20": "owl",
+}
 var finished := false
 
 func _ready() -> void:
 	music.volume_db = -26.0
 	music.finished.connect(music.play)
 	add_child(music)
-	ambience.volume_db = -18.0
 	add_child(ambience)
+	add_child(wildlife)
+	add_child(call_timer)
+	call_timer.one_shot = true
+	call_timer.timeout.connect(play_wildlife)
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	environment.background_mode = Environment.BG_COLOR
@@ -254,8 +267,19 @@ func build_settings_menu(overlay: CanvasLayer) -> void:
 	)
 	update_sound_mix()
 
+func play_wildlife() -> void:
+	if sfx_enabled and not species.is_empty():
+		last_call = nature_rng.randi_range(0, 2) if last_call < 0 else (last_call + nature_rng.randi_range(1, 2)) % 3
+		wildlife.stream = load("res://audio/vfx/calls/%s%d.wav" % [species, last_call])
+		wildlife.pitch_scale = nature_rng.randf_range(0.94, 1.03)
+		wildlife.play()
+	call_timer.start(nature_rng.randf_range(50.0, 110.0))
+
 func update_sound_mix() -> void:
-	ambience.volume_db = -12.0 + sound_effect_gain_db if sfx_enabled else -80.0
+	ambience.volume_db = -15.0 + sound_effect_gain_db if sfx_enabled else -80.0
+	wildlife.volume_db = ambience.volume_db - 2.0
+	if not sfx_enabled:
+		wildlife.stop()
 	for player in get_tree().get_nodes_in_group("mechanism_sounds"):
 		if player is AudioStreamPlayer3D:
 			player.volume_db = player.get_meta("base_volume_db", -12.0) + sound_effect_gain_db if sfx_enabled else -80.0
@@ -279,10 +303,16 @@ func load_level(world: int, level: int) -> void:
 	ambience_track.loop_begin = 0
 	ambience_track.loop_end = roundi(ambience_track.get_length() * ambience_track.mix_rate)
 	if ambience.stream != ambience_track or not ambience.playing:
+		wildlife.stop()
+		call_timer.stop()
+		species = WILDLIFE.get(String(entry.vfx).left(2), "")
+		last_call = -1
+		if not species.is_empty():
+			call_timer.start(nature_rng.randf_range(25.0, 60.0))
 		ambience.stop()
 		ambience.stream = ambience_track
 		update_sound_mix()
-		ambience.play()
+		ambience.play(nature_rng.randf() * ambience_track.get_length())
 	if music.stream != track or not music.playing:
 		music.stream = track
 		music.play()
