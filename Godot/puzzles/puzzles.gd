@@ -6,6 +6,7 @@ const Kit := preload("res://scripts/level_kit.gd")
 const Section := preload("res://scripts/section.gd")
 const PlayerProfile := preload("res://scripts/profile.gd")
 const Vent := preload("res://scripts/vent.gd")
+const CubeFace := preload("res://puzzles/cube_face.gd")
 const CUBE_ROLL_TIME := 90.0 / 800.0
 
 var world_index := 0
@@ -14,6 +15,9 @@ var board: Board
 var state: Array
 var stage: Node3D
 var slime: MeshInstance3D
+var faces: Array[CubeFace] = []
+var last_hover := Vector2i(-1, -1)
+var seen_transports := {}
 var player_root: Node3D
 var split_companion: MeshInstance3D
 var split_root: Node3D
@@ -361,6 +365,9 @@ func load_level(world: int, level: int) -> void:
 	add_child(stage)
 	plank_press = false
 	crate = null
+	faces.clear()
+	seen_transports.clear()
+	last_hover = NO_CELL
 	slime = null
 	player_root = null
 	split_companion = null
@@ -631,6 +638,8 @@ func position_camera() -> void:
 	var offset := Vector3(sin(camera_yaw) * flat_distance, sin(camera_pitch) * camera_orbit_distance, cos(camera_yaw) * flat_distance)
 	camera.position = camera_target + offset
 	camera.look_at(camera_target)
+	for face in faces:
+		face.orient(camera_yaw)
 
 func point(cell: Vector2i) -> Vector3:
 	return Vector3(cell.x, board.heights[cell], cell.y)
@@ -772,6 +781,7 @@ func draw_slime() -> void:
 	player_root.position = point(board.start) + Vector3.UP * 0.5
 	slime = Section.box(player_root, Vector3.ZERO, Vector3.ONE, color)
 	set_cube_glow(slime, color)
+	attach_face(slime)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = color
 	lamp.light_energy = 1.47
@@ -780,6 +790,12 @@ func draw_slime() -> void:
 	lamp.position.y = 0.25
 	player_positions = [board.start]
 	player_lamps = [lamp]
+
+func attach_face(cube: MeshInstance3D) -> void:
+	var face := CubeFace.new()
+	cube.add_child(face)
+	face.orient(camera_yaw)
+	faces.append(face)
 
 func set_cube_glow(cube: MeshInstance3D, color: Color) -> void:
 	var material := cube.mesh.surface_get_material(0) as StandardMaterial3D
@@ -802,6 +818,9 @@ func set_player_split(enabled: bool) -> void:
 		split_root.position = point(state[0]) + Vector3.UP * 0.25
 		split_companion = Section.box(split_root, Vector3.ZERO, Vector3.ONE, color)
 		set_cube_glow(split_companion, color)
+		attach_face(split_companion)
+		faces[0].react(CubeFace.Mood.AFFECTIONATE, 1.0)
+		faces[1].react(CubeFace.Mood.AFFECTIONATE, 1.0, true)
 		var companion_lamp := OmniLight3D.new()
 		companion_lamp.light_color = color
 		companion_lamp.light_energy = 0.7
@@ -832,6 +851,7 @@ func set_player_split(enabled: bool) -> void:
 				split_root = null
 			split_companion = null
 			player_positions = [player_positions[0]]
+			faces.resize(1)
 			player_lamps.resize(1)
 			active_player_index = 0
 			state = make_player_state(0)
@@ -1147,6 +1167,8 @@ func _process(_delta: float) -> void:
 		position_player_option()
 
 	var mouse := get_viewport().get_mouse_position()
+	var previous_hover := last_hover
+	last_hover = NO_CELL
 	hover_ring.hide()
 	if finished or orbit_dragging or not get_viewport().get_visible_rect().has_point(mouse):
 		return
@@ -1156,6 +1178,9 @@ func _process(_delta: float) -> void:
 	if cell != NO_CELL:
 		hover_ring.position = point(cell) + Vector3.UP * 0.045
 		hover_ring.show()
+		last_hover = cell
+		if cell != previous_hover and cell - player_positions[active_player_index] in Board.DIRECTIONS:
+			faces[active_player_index].react(CubeFace.Mood.CURIOUS, 0.65)
 
 func position_player_option() -> void:
 	var cube := slime if active_player_index == 0 else split_companion
@@ -1179,10 +1204,20 @@ func move(direction: Vector2i, pulling := false) -> void:
 	var previous := state
 	var old_ball := board.ball
 	state = board.pull_plank(previous, direction) if pulling else board.step(previous, direction)
+	var face := faces[active_player_index]
 	if state == previous:
+		if board.has_box and direction in Board.DIRECTIONS and (pulling or previous[0] + direction == previous[1]):
+			face.react(CubeFace.Mood.UNSURE, 0.82)
 		return
 	var origin: Vector2i = previous[0]
 	var entered := origin + direction
+	if state[1] != previous[1]:
+		face.react(CubeFace.Mood.FOCUSED, 0.55)
+	elif board.links.has(entered):
+		var kind: String = "F" if board.tiles[entered] == "F" else "P"
+		if not seen_transports.has(kind):
+			face.react(CubeFace.Mood.SURPRISED, 0.95)
+			seen_transports[kind] = true
 	var step_height := point(entered).y - point(origin).y
 	var destination: Vector2i = state[0]
 	var actor := active_player_root()
@@ -1209,6 +1244,7 @@ func move(direction: Vector2i, pulling := false) -> void:
 		fragile_decks.erase(origin)
 		movement.parallel().tween_property(deck,"position:y",deck.position.y-0.8,0.2)
 		movement.tween_callback(deck.queue_free)
+		movement.tween_callback(face.react.bind(CubeFace.Mood.RELIEVED, 0.8))
 	if board.links.has(entered):
 		var clearance := 0.25 if split_active else 0.5
 		var launch := point(entered) + Vector3.UP * clearance
@@ -1247,6 +1283,8 @@ func on_landed() -> void:
 	var both_at_exit := not split_active or player_positions[0] == board.exit and player_positions[1] == board.exit
 	if cell == board.exit and both_at_exit:
 		finished = true
+		for face in faces:
+			face.react(CubeFace.Mood.HAPPY, 1.0)
 		var next_level := stage.create_tween()
 		next_level.tween_interval(0.85)
 		next_level.finished.connect(func() -> void:
