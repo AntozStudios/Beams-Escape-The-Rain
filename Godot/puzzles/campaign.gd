@@ -3,6 +3,7 @@ extends RefCounted
 # Add level entries within either world to extend the level picker and sequence.
 # S start, E exit, X note, . floor, space gap, + step, 2 raised floor.
 # H bridge gap, B crate, K pressure switch, G gate, F fan, P teleporter.
+const Chapters := preload("res://puzzles/chapters.gd")
 const WORLDS := [
 	{"name": "Eden", "stone": "#95ad80", "sky": "#a8c2ad", "accent": "#fff0a6", "levels": [
 		{"name": "Der erste Garten", "song": "Harmony in Space", "vfx": "01_first_garden", "landmark": "orbit", "garden": true, "sky": "#f2cbb1", "sky_top": "#e9a29e", "sky_horizon": "#f2cbb1", "sky_bottom": "#786987", "rows": [" X", " .....", " S   ..E", " .....", " "], "note": "Unter dem Baum war Platz für zwei. Heute ist nur eine Spur im Moos."},
@@ -26,6 +27,7 @@ const WORLDS := [
 		{"name": "Der Spiegelpfad", "song": "Sterne im Brunnen", "vfx": "19_mirror_pool_night", "landmark": "well", "garden": true, "rows": ["      E", "      G", " S.P bBK", "     ..."], "sky_top": "#35375c", "sky_horizon": "#877ba5", "sky_bottom": "#38445f", "note": "", "dusk": true, "lantern": true},
 		{"name": "Zwischen Wind und Sternen", "song": "Harmony in Space", "vfx": "20_high_night_wind_stars", "landmark": "sleep", "garden": true, "rows": [" K    aP", " ...GF", " S.", "     b.K", "       E"], "sky_top": "#42446e", "sky_horizon": "#ae97a6", "sky_bottom": "#30475b", "note": "", "dusk": true, "lantern": true},
 	]},
+	Chapters.EARTH, Chapters.TOWER,
 ]
 
 # a/b are landing anchors for F/P. A row containing 2 uses raised anchors.

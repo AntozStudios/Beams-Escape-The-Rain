@@ -165,14 +165,27 @@ func build_level_menu() -> void:
 	var popup := level_menu.get_popup()
 	for world in Campaign.WORLDS.size():
 		var chapter: Dictionary = Campaign.WORLDS[world]
+		popup.add_separator("Kapitel %d · %s" % [world + 1, chapter.name])
 		for level in chapter.levels.size():
 			popup.add_radio_check_item("%s %d · %s" % [chapter.name, level + 1, chapter.levels[level].name])
 			popup.set_item_metadata(popup.item_count - 1, Vector2i(world, level))
+			var hints := PackedStringArray()
+			var markers := "".join(chapter.levels[level].rows)
+			if "A" in markers: hints.append("Runde Siegel wechseln die Sperren ihrer Farbe. Besetzte Sperren bleiben gesichert.")
+			if "H" in markers: hints.append("Schiebe den Steinblock in den Graben." if world > 0 else "Schiebe das Holzbrett in die Lücke.")
+			if "L" in markers: hints.append("Betritt den goldenen Hebel, um die freie Insel zu drehen.")
+			if "O" in markers: hints.append("Stoße die Kugel in die runde Mulde, um das Tor zu öffnen.")
+			if "R" in markers: hints.append("Der türkise Hebel lenkt den Regen ins Becken und hebt den Steg.")
+			if "U" in markers: hints.append("Betritt den Lift, um die Etage zu wechseln.")
+			if "P" in markers: hints.append("Betritt den Ring erneut für die Rückreise.")
+			popup.set_item_tooltip(popup.item_count - 1, "\n".join(hints))
 	level_menu.about_to_popup.connect(func():
 		hide_player_option()
 		hold_timer.stop()
 		hold_player_index = -1
 		for index in popup.item_count:
+			if popup.is_item_separator(index):
+				continue
 			popup.set_item_checked(index, popup.get_item_metadata(index) == Vector2i(world_index, level_index))
 	)
 	popup.index_pressed.connect(func(index: int):
@@ -342,6 +355,8 @@ func load_level(world: int, level: int) -> void:
 	gate = null
 	switches.clear()
 	pickable_props.clear()
+	machinery.clear()
+	shutters.clear()
 	gate_open_visual = false
 	pressed_switches.clear()
 	var garden: bool = entry.get("garden", false)
@@ -375,7 +390,11 @@ func load_level(world: int, level: int) -> void:
 	else:
 		for cell in board.tiles:
 			draw_tile(cell, level_stone(theme), level_accent(theme))
-		build_level_landscape(theme)
+		var terrain := preload("res://puzzles/chapter_garden.gd").new()
+		stage.add_child(terrain)
+		terrain.landscape(board, entry, world, level)
+		for cell in board.tiles:
+			build_mechanism(cell)
 	var goal := point(board.exit)
 	if entry.get("lantern", false):
 		pickable_props[board.exit] = Kit.place_garden_lantern(stage, goal + Vector3(0.30, 0, -0.30))
@@ -431,13 +450,11 @@ func build_level_landscape(theme: Dictionary) -> void:
 	var depth := float(bounds.w - bounds.y + 1)
 	# A single island foundation gives every puzzle a believable place in the world.
 	voxel(stage, Vector3(center_x, -0.83, center_z), Vector3(width + 2.45, 0.42, depth + 2.45), Color("#765d4b" if world_index == 0 else "#504e5a"))
-	voxel(stage, Vector3(center_x, -0.61, center_z), Vector3(width + 2.38, 0.08, depth + 2.38), Color("#638843" if world_index == 0 else "#737581"))
+	voxel(stage, Vector3(center_x, -0.61, center_z), Vector3(width + 2.38, 0.08, depth + 2.38), Color("#638843" if world_index == 0 else "#668244"))
 	place_meadow_border(bounds)
 	place_level_landmarks(bounds, theme)
 
 func place_meadow_border(bounds: Vector4i) -> void:
-	if world_index != 0:
-		return
 	var grass_mesh: Mesh = preload("res://art/models/coastal_grass.obj")
 	var daisy_mesh: Mesh = preload("res://art/models/coastal_daisy.obj")
 	var grass_transforms: Array[Transform3D] = []
@@ -453,6 +470,14 @@ func place_meadow_border(bounds: Vector4i) -> void:
 			var side_x := float(bounds.x if side < 0 else bounds.z) + float(side) * 1.12
 			var side_z := lerpf(bounds.y - 1.12, bounds.w + 1.12, t) + rng.randf_range(-0.09, 0.09)
 			append_border_plant(grass_transforms, flower_transforms, grass_mesh, daisy_mesh, Vector3(side_x, -0.57, side_z), rng)
+	for x in range(bounds.x, bounds.z + 1):
+		for z in range(bounds.y, bounds.w + 1):
+			var cell := Vector2i(x,z)
+			if board.tiles.has(cell) or cell.distance_to(board.rotor) < 2.0:
+				continue
+			for j in 9:
+				var spot := Vector3(x+rng.randf_range(-0.32,0.32),-0.57,z+rng.randf_range(-0.32,0.32))
+				append_border_plant(grass_transforms, flower_transforms, grass_mesh, daisy_mesh, spot, rng)
 	var grass_batch := MultiMesh.new()
 	grass_batch.transform_format = MultiMesh.TRANSFORM_3D
 	grass_batch.mesh = grass_mesh
@@ -477,7 +502,7 @@ func place_meadow_border(bounds: Vector4i) -> void:
 	var flowers := MultiMeshInstance3D.new()
 	flowers.multimesh = flower_batch
 	stage.add_child(flowers)
-	place_wind_tree(Vector3(bounds.x - 1.06, -0.57, bounds.y - 1.06), 0.76)
+	place_wind_tree(Vector3(bounds.x + 2.06, -0.57, bounds.y - 1.06), 0.76)
 
 func append_border_plant(grass_transforms: Array[Transform3D], flower_transforms: Array[Transform3D], grass_mesh: Mesh, flower_mesh: Mesh, at: Vector3, rng: RandomNumberGenerator) -> void:
 	var rotation := rng.randf_range(-PI, PI)
@@ -561,7 +586,9 @@ func frame_board() -> void:
 		center = Vector3(3.05, 0.45, 0.42)
 	camera_target = center
 	var size := get_viewport().get_visible_rect().size
-	if initial_view_width == 0.0:
+	if world_index > 0:
+		initial_view_width = Vector2(bounds.z-bounds.x+3.5,bounds.w-bounds.y+3.5).length()
+	elif initial_view_width == 0.0 or initial_view_width > 15.0:
 		initial_view_width = 10.1 if garden and level_index == 0 else (bounds.z - bounds.x + bounds.w - bounds.y + 2.0) / sqrt(2.0) + 3.3
 	camera.size = maxf(8.5, initial_view_width * maxf(1.0, size.y / maxf(size.x, 1.0)) * 1.13) * zoom_factor
 	if garden and level_index == 0:
@@ -596,7 +623,7 @@ func voxel(parent: Node3D, at: Vector3, size: Vector3, tint: Color, glow := fals
 	return instance
 
 func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
-	if board.tiles[cell] == "H":
+	if board.tiles[cell] in ["H","T","t","D","U"]:
 		return
 	var at := point(cell)
 	if board.tiles[cell] == "+":
@@ -624,7 +651,10 @@ func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
 	tile.mesh = authored
 	match board.tiles[cell]:
 		"B":
-			if board.has_bridge_gap:
+			if board.has_bridge_gap and world_index > 0:
+				crate = voxel(stage, at + Vector3.UP * 0.24, Vector3(0.95,0.48,0.95), stone.darkened(0.21))
+				voxel(crate,Vector3.UP*0.231,Vector3(0.86,0.02,0.86),stone)
+			elif board.has_bridge_gap:
 				crate = Kit.place(stage, Kit.Piece.TIMBER_BRIDGE, at + Vector3.UP * 0.2, Vector3.ONE, Vector3(0, PI / 2, 0))
 			else:
 				crate = Kit.place(stage, Kit.Piece.PALLET, at, Vector3(0.7, 0.64, 0.7))
@@ -1016,6 +1046,7 @@ func move(direction: Vector2i, pulling := false) -> void:
 		return
 	state = make_player_state(active_player_index)
 	var previous := state
+	var old_ball := board.ball
 	state = board.pull_plank(previous, direction) if pulling else board.step(previous, direction)
 	if state == previous:
 		return
@@ -1029,6 +1060,10 @@ func move(direction: Vector2i, pulling := false) -> void:
 	var pivot := start + (roll_direction + Vector3.DOWN) * 0.5
 	var axis := Vector3.UP.cross(roll_direction).normalized()
 	movement = create_tween()
+	if board.tiles[entered] == "U":
+		step_height = 0.0
+		if not is_equal_approx(machinery.U.position.y,point(origin).y):
+			movement.tween_property(machinery.U,"position:y",point(origin).y,0.45)
 	movement.tween_method(func(phase: float) -> void:
 		var basis := Basis(axis, PI * 0.5 * phase)
 		actor.transform = Transform3D(basis, pivot + basis * (start - pivot) + Vector3.UP * step_height * phase)
@@ -1048,10 +1083,18 @@ func move(direction: Vector2i, pulling := false) -> void:
 	player_positions[active_player_index] = destination
 	if crate != null and state[1] != previous[1]:
 		var rest := point(state[1])
-		if board.has_bridge_gap and board.tiles[state[1]] != "H":
+		if board.has_bridge_gap and world_index > 0:
+			rest.y += 0.24
+		elif board.has_bridge_gap and board.tiles[state[1]] != "H":
 			rest.y += 0.2
 		movement.parallel().tween_property(crate, "position", rest, CUBE_ROLL_TIME)
-	update_objects()
+		if world_index > 0 and board.tiles[state[1]] == "H":
+			movement.tween_property(crate,"position:y",rest.y-0.48,0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	animate_mechanism(entered, old_ball, actor)
+	if old_ball != board.ball:
+		movement.tween_callback(update_objects)
+	else:
+		update_objects()
 	movement.finished.connect(on_landed)
 
 func on_landed() -> void:
@@ -1066,6 +1109,142 @@ func on_landed() -> void:
 	else:
 		state = make_player_state(active_player_index)
 		update_objects()
+
+var machinery := {}
+var shutters := {}
+const BRASS := Color("#d69b52")
+const JADE := Color("#54c9bc")
+const SLATE := Color("#475369")
+
+func mechanism_root(key: String, at: Vector3) -> Node3D:
+	var root := Node3D.new()
+	stage.add_child(root)
+	root.position = at
+	machinery[key] = root
+	return root
+
+func orb(parent: Node3D, at: Vector3, radius: float, tint: Color) -> MeshInstance3D:
+	var item := voxel(parent, at, Vector3.ONE, tint)
+	var shape := SphereMesh.new()
+	shape.radius = radius
+	shape.height = 2 * radius
+	shape.material = item.mesh.surface_get_material(0)
+	item.mesh = shape
+	return item
+
+func build_mechanism(cell: Vector2i) -> void:
+	var key: String = board.tiles[cell]
+	var at := point(cell)
+	match key:
+		"A","V","3","4","5","6":
+			var warm := key in ["A","3","4"]
+			var enamel := Color("#e5643f") if warm else Color("#537cda")
+			var base := Node3D.new()
+			stage.add_child(base)
+			base.position = at
+			if key in ["A","V"]:
+				var rim := orb(base,Vector3.UP*0.026,0.39,SLATE)
+				rim.scale.y = 0.13
+				var seal := orb(base,Vector3.UP*0.068,0.32,enamel)
+				seal.scale.y = 0.15
+				pickable_props[cell] = seal
+			else:
+				shutters[cell] = base
+				base.position.y += 0.58 if board.shutter_closed(key) else 0.0
+				pickable_props[cell] = voxel(base,Vector3.DOWN*0.29,Vector3(0.83,0.62,0.83),SLATE)
+				voxel(base,Vector3.UP*0.024,Vector3(0.76,0.018,0.76),enamel)
+				voxel(base,Vector3.DOWN*0.12,Vector3(0.85,0.055,0.85),enamel,true)
+			var y := 0.118 if key in ["A","V"] else 0.046
+			for x: float in ([0.0] if warm else [-0.105,0.105]):
+				var mark := voxel(base,Vector3(x,y,0),Vector3(0.115,0.015,0.115),Color("#fff1c6"),true)
+				mark.rotation.y = PI/4
+		"L", "C":
+			var color := BRASS if key == "L" else JADE
+			voxel(stage, at + Vector3.UP * 0.05, Vector3(0.55,0.10,0.36), SLATE)
+			var handle := mechanism_root(key, at + Vector3.UP * 0.10)
+			voxel(handle, Vector3.UP * 0.21, Vector3(0.07,0.42,0.07), color)
+			pickable_props[cell] = orb(handle, Vector3.UP * 0.43, 0.135, color)
+			handle.rotation.z = -0.59
+		"T":
+			var pivot := mechanism_root(key, at)
+			for z in range(-1,2):
+				var offset := Vector3(0,0,z)
+				voxel(pivot, offset + Vector3.DOWN * 0.29, Vector3(0.94,0.56,0.98), SLATE)
+				Kit.place(pivot, Kit.Piece.STONE_WALKWAY, offset)
+				for side in [-1,1]:
+					voxel(pivot, offset + Vector3(0.43*side,0.008,0), Vector3(0.045,0.02,0.97), BRASS, true)
+		"O":
+			var ball_root := mechanism_root(key, at + Vector3.UP * 0.34)
+			pickable_props[cell] = orb(ball_root, Vector3.ZERO,0.34,BRASS)
+			orb(ball_root,Vector3.UP*0.32,0.05,SLATE)
+		"Q":
+			for radius: float in [0.39,0.33]:
+				var disk := orb(stage, at + Vector3.UP * (0.012 if radius > 0.35 else 0.024), radius, BRASS if radius > 0.35 else SLATE)
+				disk.scale.y = 0.035
+		"U":
+			var lift := mechanism_root(key,at)
+			voxel(lift,Vector3.DOWN*0.11,Vector3(0.98,0.22,0.98),SLATE)
+			voxel(lift,Vector3.ZERO,Vector3(0.7,0.012,0.7),JADE,true)
+			for x in [-0.46,0.46]:
+				for z in [-0.46,0.46]:
+					voxel(stage,at+Vector3(x,0.73,z),Vector3(0.04,2.12,0.04),BRASS)
+		"H", "D":
+			voxel(stage,at+Vector3.DOWN*0.50,Vector3(0.98,0.06,0.98),SLATE.darkened(0.5))
+			if key == "D":
+				var raft := mechanism_root(key,at+Vector3.DOWN*0.41)
+				voxel(raft,Vector3.DOWN*0.09,Vector3(0.99,0.12,0.99),JADE)
+				Kit.place(raft,Kit.Piece.TIMBER_BRIDGE,Vector3.ZERO)
+		"R":
+			var rain := mechanism_root(key,at)
+			var warning := voxel(stage,at+Vector3.UP*0.008,Vector3(0.88,0.015,0.88),Color("#ad5361"))
+			machinery["warning"] = warning
+			var drops := preload("res://puzzles/rain_drop.gd").mesh(Color("#c64052"))
+			for j in 18:
+				var drop := MeshInstance3D.new()
+				drop.mesh = drops
+				rain.add_child(drop)
+				drop.scale = Vector3(0.16,0.55,0.16)
+				drop.position = Vector3(sin(j*7.3)*0.4,2.6,cos(j*4.1)*0.4)
+				var fall := drop.create_tween().set_loops()
+				fall.tween_property(drop,"position:y",0.08,0.58+j*0.013).from(2.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				fall.custom_step(j*0.031)
+
+func animate_mechanism(entered: Vector2i, old_ball: Vector2i, actor: Node3D) -> void:
+	if old_ball != board.ball:
+		var end := point(board.ball)+Vector3.UP*0.34
+		var delta_cell := board.ball-old_ball
+		var duration := 0.14*delta_cell.length()
+		pickable_props[board.ball] = pickable_props[old_ball]
+		pickable_props.erase(old_ball)
+		movement.parallel().tween_property(machinery.O,"position",end,duration)
+		movement.parallel().tween_property(machinery.O,"rotation",Vector3(delta_cell.y,0,-delta_cell.x)/0.34,duration).as_relative()
+		if board.tiles[board.ball] == "Q":
+			movement.tween_property(machinery.O,"position:y",end.y-0.65,0.19)
+			pickable_props.erase(board.ball)
+	match board.tiles[entered]:
+		"A","V":
+			play_mechanism_sound(actor,preload("res://audio/switch_press.wav"),-16.0)
+			movement.tween_interval(0.32)
+			for cell: Vector2i in shutters:
+				var y := point(cell).y + (0.58 if board.shutter_closed(board.tiles[cell]) else 0.0)
+				movement.parallel().tween_property(shutters[cell],"position:y",y,0.32).set_trans(Tween.TRANS_SINE)
+		"L":
+			movement.tween_property(machinery.L,"rotation:z",0.59 if board.aligned else -0.59,0.24)
+			movement.parallel().tween_property(machinery.T,"rotation:y",PI/2 if board.aligned else 0.0,0.64).set_trans(Tween.TRANS_SINE)
+		"C":
+			if machinery.warning.visible:
+				machinery.warning.hide()
+				var basin := point(board.tiles.find_key("D"))
+				var blue := preload("res://puzzles/rain_drop.gd").mesh(JADE)
+				for drop in machinery.R.get_children():
+					drop.mesh = blue
+				movement.tween_property(machinery.C,"rotation:z",0.59,0.22)
+				movement.parallel().tween_property(machinery.R,"position",basin,0.48)
+				movement.tween_property(machinery.D,"position",basin,0.72)
+				movement.tween_callback(machinery.R.hide)
+		"U":
+			movement.tween_property(machinery.U,"position:y",point(entered).y,0.64).set_trans(Tween.TRANS_SINE)
+			movement.parallel().tween_property(actor,"position:y",point(entered).y+(0.25 if split_active else 0.5),0.64).set_trans(Tween.TRANS_SINE)
 
 func advance() -> void:
 	if level_index + 1 < Campaign.WORLDS[world_index].levels.size():

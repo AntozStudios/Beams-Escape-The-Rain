@@ -148,14 +148,7 @@ func build(index: int, actor: MeshInstance3D, world: int) -> void:
 	garden.build(plan,index,world == Maps.EARTH,world == Maps.SKY_TOWER)
 	var rain_meshes: Array[BoxMesh] = []
 	for rain_color: Color in [Color("#8595b4"),Maps.RAIN_RED]:
-		var rain_mesh := BoxMesh.new()
-		rain_mesh.size = Vector3(0.2,0.5,0.2)
-		var material := StandardMaterial3D.new()
-		material.albedo_color = rain_color
-		material.emission_enabled = true
-		material.emission = rain_color
-		material.emission_energy_multiplier = 0.25
-		rain_mesh.material = material
+		var rain_mesh := preload("res://puzzles/rain_drop.gd").mesh(rain_color)
 		rain_meshes.append(rain_mesh)
 	for x in range(mini(-3,puzzle.cell(3).x),4):
 		for row in length:
