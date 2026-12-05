@@ -3,6 +3,8 @@ extends RefCounted
 const Campaign := preload("res://puzzles/campaign.gd")
 const DIRECTIONS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
+var broken := {}
+var tunnels := {}
 var tiles: Dictionary
 var heights: Dictionary
 var links: Dictionary
@@ -51,6 +53,14 @@ func _init(level: Dictionary) -> void:
 					has_box = true
 				"F", "P": sources[marker] = cell
 				"a", "b": anchors[marker] = cell
+	if level.has("loaded_plate"):
+		initial_box = Vector2i(level.loaded_plate[0],level.loaded_plate[1])
+		has_box = true
+	for pair in level.get("tunnels", []):
+		var first := Vector2i(pair[0],pair[1])
+		var last := Vector2i(pair[2],pair[3])
+		tunnels[first] = last
+		tunnels[last] = first
 	for marker in sources:
 		var anchor := "a" if marker == "F" else "b"
 		assert(anchors.has(anchor), "Transport tile requires a landing anchor")
@@ -74,22 +84,30 @@ func turn_island() -> void:
 func initial_state() -> Array:
 	return [start, initial_box, false]
 
-func gate_open(state: Array) -> bool:
+func gate_open(state: Array, marker := "G") -> bool:
+	var plate := "k" if marker == "g" else "K"
+	if tiles.get(state[0]) == plate:
+		return true
 	if state.size() > 3:
 		for other_player: Vector2i in state[3]:
-			if tiles.get(other_player) == "K":
+			if tiles.get(other_player) == plate:
 				return true
-	return tiles.get(ball) == "Q" or state[2] or (has_box and tiles.get(state[1]) == "K")
+	return (marker == "G" and tiles.get(ball) == "Q") or (has_box and tiles.get(state[1]) == plate)
 
 func step(state: Array, direction: Vector2i) -> Array:
 	var from: Vector2i = state[0]
 	var to := from + direction
+	if tunnels.has(from) and tunnels[from] == from+direction*2:
+		to = tunnels[from]
 	if direction not in DIRECTIONS or not can_walk(from, to, state):
 		return state
 	var box: Vector2i = state[1]
 	if has_box and to == box and tiles[to] != "H":
 		var destination := box + direction
-		if destination == ball or tiles.get(destination) not in [".", "B", "K", "S", "H"] or heights[destination] != heights[box]:
+		var can_enter: bool = tiles.get(destination) in [".", "B", "K", "k", "S", "H"]
+		if tiles.get(destination) in ["G","g"]:
+			can_enter = gate_open(state,tiles[destination])
+		if destination == ball or not can_enter or heights[destination] != heights[box]:
 			return state
 		if state.size() > 3 and destination in state[3]:
 			return state
@@ -127,6 +145,8 @@ func step(state: Array, direction: Vector2i) -> Array:
 		if to in other_players:
 			return state
 		heights[to] = 1.6 if heights[from] == 0.0 else 0.0
+	if tiles[from] == "~" and from not in other_players:
+		broken[from] = true
 	return [landing, box, tiles.get(landing) == "K", other_players]
 
 func pull_plank(state: Array, direction: Vector2i) -> Array:
@@ -145,7 +165,7 @@ func pull_plank(state: Array, direction: Vector2i) -> Array:
 	return [retreat, player, tiles[retreat] == "K", others]
 
 func can_walk(from: Vector2i, to: Vector2i, state: Array) -> bool:
-	if shutter_closed(tiles.get(to, "")):
+	if broken.has(to) or shutter_closed(tiles.get(to, "")):
 		return false
 	if tiles.get(to) == "U":
 		return true
@@ -153,4 +173,4 @@ func can_walk(from: Vector2i, to: Vector2i, state: Array) -> bool:
 		return false
 	if tiles.get(to) == "H":
 		return has_box and state[1] == to and absf(heights[from] - heights[to]) <= 0.5
-	return tiles.has(to) and absf(heights[from] - heights[to]) <= 0.5 and (tiles[to] != "G" or gate_open(state))
+	return tiles.has(to) and absf(heights[from] - heights[to]) <= 0.5 and (tiles[to] not in ["G","g"] or gate_open(state,tiles[to]))

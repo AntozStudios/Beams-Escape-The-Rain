@@ -70,7 +70,7 @@ func build(board) -> void:
 		build_shore(board)
 	# Every playable tile crossing the stream receives a real timber footbridge.
 	for cell: Vector2i in board.tiles:
-		if not timber_crossing(cell) or board.tiles[cell] == "H":
+		if not timber_crossing(cell) or board.tiles[cell] in ["H","~"]:
 			continue
 		var at := Vector3(cell.x, board.heights[cell], cell.y)
 		Kit.place_on_surface(self, Kit.Piece.TIMBER_BRIDGE, at, Vector3.ONE, Vector3(0, PI / 2, 0))

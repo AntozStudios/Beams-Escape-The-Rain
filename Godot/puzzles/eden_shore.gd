@@ -194,7 +194,7 @@ func build_shore(board) -> void:
 		"wind": support_shelf(Vector2(6.1,3.93),Vector2(1.25,0.83))
 		"stars": support_shelf(Vector2(1.42,4.3),Vector2(1.73,0.82))
 	for cell: Vector2i in board.tiles:
-		if board.tiles[cell] == "H":
+		if board.tiles[cell] in ["H","~"]:
 			ground.erase(cell)
 			pools[cell] = true
 		elif not wet(cell):

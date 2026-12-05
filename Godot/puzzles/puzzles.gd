@@ -25,10 +25,11 @@ var split_transition: Tween
 var plank_press := false
 var plank_press_pos := Vector2.ZERO
 var crate: Node3D
-var gate: Node3D
+var gates := {}
+var fragile_decks := {}
 var pickable_props: Dictionary[Vector2i, MeshInstance3D] = {}
 var switches: Dictionary[Vector2i, Node3D] = {}
-var gate_open_visual := false
+
 var pressed_switches := {}
 var movement: Tween
 var camera := Camera3D.new()
@@ -44,8 +45,12 @@ var environment := Environment.new()
 var backdrop_material := ShaderMaterial.new()
 var backdrop: MeshInstance3D
 var hold_timer: Timer
+var restart_hold_timer: Timer
 var hold_player_index := -1
 var hold_start_position := Vector2.ZERO
+var touch_start := Vector2.ZERO
+var touch_index := -1
+var touch_swiped := false
 const NO_CELL := Vector2i(-1, -1)
 var hover_ring := MeshInstance3D.new()
 var context_option: PanelContainer
@@ -124,6 +129,11 @@ func _ready() -> void:
 	hold_timer.wait_time = 0.52
 	hold_timer.timeout.connect(on_player_hold_timeout)
 	add_child(hold_timer)
+	restart_hold_timer = Timer.new()
+	restart_hold_timer.one_shot = true
+	restart_hold_timer.wait_time = 0.65
+	restart_hold_timer.timeout.connect(func(): load_level(world_index, level_index))
+	add_child(restart_hold_timer)
 	get_viewport().size_changed.connect(frame_board)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE
@@ -357,12 +367,13 @@ func load_level(world: int, level: int) -> void:
 	split_root = null
 	split_active = false
 	split_transition = null
-	gate = null
+	gates.clear()
+	fragile_decks.clear()
 	switches.clear()
 	pickable_props.clear()
 	machinery.clear()
 	shutters.clear()
-	gate_open_visual = false
+	
 	pressed_switches.clear()
 	var garden: bool = entry.get("garden", false)
 	sun.rotation_degrees = Vector3(-46, -128, 0) if garden else Vector3(-58, -35, 0)
@@ -641,6 +652,16 @@ func voxel(parent: Node3D, at: Vector3, size: Vector3, tint: Color, glow := fals
 	return instance
 
 func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
+	if board.tiles[cell] == "~":
+		var deck := Node3D.new()
+		stage.add_child(deck)
+		deck.position = point(cell)
+		fragile_decks[cell] = deck
+		for i in 5:
+			var slat := voxel(deck,Vector3((i-2)*0.19,-0.05,0),Vector3(0.16,0.10,0.89 if i%2 else 0.96),Color("#8c674a").darkened(i%3*0.095))
+			slat.rotation.y = 0.035 if i%2 else -0.035
+		voxel(deck,Vector3(0,-0.11,0.32),Vector3(0.96,0.09,0.12),Color("#60452e"))
+		return
 	if board.tiles[cell] in ["H","T","t","D","U"]:
 		return
 	var at := point(cell)
@@ -667,26 +688,31 @@ func draw_tile(cell: Vector2i, stone: Color, accent: Color) -> void:
 		material.roughness = 0.92
 		authored.surface_set_material(surface, material)
 	tile.mesh = authored
+	if board.has_box and cell == board.initial_box:
+		if board.has_bridge_gap and world_index > 0:
+			crate = voxel(stage, at + Vector3.UP * 0.24, Vector3(0.95,0.48,0.95), stone.darkened(0.21))
+			voxel(crate,Vector3.UP*0.231,Vector3(0.86,0.02,0.86),stone)
+		elif board.has_bridge_gap:
+			crate = Kit.place(stage, Kit.Piece.TIMBER_BRIDGE, at + Vector3.UP * 0.2, Vector3.ONE, Vector3(0, PI / 2, 0))
+		else:
+			crate = Kit.place(stage, Kit.Piece.PALLET, at, Vector3(0.7, 0.64, 0.7))
 	match board.tiles[cell]:
-		"B":
-			if board.has_bridge_gap and world_index > 0:
-				crate = voxel(stage, at + Vector3.UP * 0.24, Vector3(0.95,0.48,0.95), stone.darkened(0.21))
-				voxel(crate,Vector3.UP*0.231,Vector3(0.86,0.02,0.86),stone)
-			elif board.has_bridge_gap:
-				crate = Kit.place(stage, Kit.Piece.TIMBER_BRIDGE, at + Vector3.UP * 0.2, Vector3.ONE, Vector3(0, PI / 2, 0))
-			else:
-				crate = Kit.place(stage, Kit.Piece.PALLET, at, Vector3(0.7, 0.64, 0.7))
-		"K":
+		"K","k":
 			var switch_button := Node3D.new()
 			stage.add_child(switch_button)
 			switch_button.position = at
 			switches[cell] = switch_button
 			pickable_props[cell] = Kit.place(switch_button, Kit.Piece.GARDEN_SWITCH, Vector3.ZERO, Vector3.ONE * 0.78)
-		"G":
-			gate = Node3D.new()
+			if board.tiles[cell] == "k":
+				voxel(switch_button, Vector3(0, 0.12, 0), Vector3(0.21, 0.035, 0.08), JADE, true)
+		"G","g":
+			var gate := Node3D.new()
+			gates[cell] = gate
 			stage.add_child(gate)
 			gate.position = at + Vector3(0, 0, -0.45)
 			pickable_props[cell] = Kit.place(gate, Kit.Piece.GARDEN_GATE, Vector3.ZERO)
+			if board.tiles[cell] == "g":
+				voxel(gate, Vector3(0, 0.72, 0.035), Vector3(0.27, 0.07, 0.075), JADE, true)
 		"F":
 			var fan := Vent.new()
 			stage.add_child(fan)
@@ -861,10 +887,11 @@ func play_mechanism_sound(source: Node3D, sound: AudioStream, volume: float) -> 
 	player.play()
 
 func update_objects() -> void:
-	if gate != null:
-		var should_be_open := board.gate_open(state)
-		if should_be_open != gate_open_visual:
-			gate_open_visual = should_be_open
+	for gate_cell: Vector2i in gates:
+		var gate: Node3D = gates[gate_cell]
+		var should_be_open := board.gate_open(state,board.tiles[gate_cell])
+		if should_be_open != gate.get_meta("open",false):
+			gate.set_meta("open",should_be_open)
 			play_mechanism_sound(gate, preload("res://audio/gate_open.wav") if should_be_open else preload("res://audio/gate_close.wav"), -12.0)
 			var gate_animation := stage.create_tween()
 			var open_angle := PI / 2 if should_be_open else 0.0
@@ -880,6 +907,74 @@ func update_objects() -> void:
 		stage.create_tween().tween_property(switch_button, "position:y", target_y, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventKey and event.keycode == KEY_R:
+		if event.pressed and not event.echo:
+			restart_hold_timer.start()
+		elif not event.pressed:
+			restart_hold_timer.stop()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var direction := Vector2i.ZERO
+		match event.keycode:
+			KEY_LEFT, KEY_A: direction = Vector2i.LEFT
+			KEY_RIGHT, KEY_D: direction = Vector2i.RIGHT
+			KEY_UP, KEY_W: direction = Vector2i.UP
+			KEY_DOWN, KEY_S: direction = Vector2i.DOWN
+		if direction != Vector2i.ZERO:
+			if not finished and not (movement != null and movement.is_running()):
+				move(direction, event.shift_pressed)
+			return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if touch_index >= 0:
+				return
+			touch_index = event.index
+			touch_start = event.position
+			touch_swiped = false
+			if player_at(touch_start) >= 0:
+				var press := InputEventMouseButton.new()
+				press.button_index = MOUSE_BUTTON_LEFT
+				press.position = touch_start
+				press.pressed = true
+				_unhandled_input(press)
+		elif event.index == touch_index:
+			if not touch_swiped:
+				var press := InputEventMouseButton.new()
+				press.button_index = MOUSE_BUTTON_LEFT
+				press.position = touch_start
+				press.pressed = true
+				if player_at(touch_start) < 0:
+					_unhandled_input(press)
+				press.pressed = false
+				press.position = event.position
+				_unhandled_input(press)
+			touch_index = -1
+			touch_swiped = false
+		return
+	if event is InputEventScreenDrag and event.index == touch_index and not touch_swiped:
+		if event.position.distance_to(touch_start) < 34.0:
+			return
+		touch_swiped = true
+		hold_timer.stop()
+		hold_player_index = -1
+		var delta: Vector2 = event.position - touch_start
+		var direction := Vector2i.RIGHT if absf(delta.x) > absf(delta.y) and delta.x > 0 else Vector2i.LEFT if absf(delta.x) > absf(delta.y) else Vector2i.DOWN if delta.y > 0 else Vector2i.UP
+		if finished:
+			return
+		if (movement != null and movement.is_running()) or (split_transition != null and split_transition.is_running()):
+			return
+		var touched_player := player_at(touch_start)
+		if touched_player >= 0 and split_active:
+			active_player_index = touched_player
+			update_active_indicator()
+			update_objects()
+		if touched_player >= 0 or cell_at(touch_start) != NO_CELL:
+			hide_player_option()
+			var pulling: bool = board.has_bridge_gap and board.has_box and cell_at(touch_start) == state[1] and direction == player_positions[active_player_index] - state[1]
+			move(direction, pulling)
+		return
 	if event is InputEventMouseMotion:
 		if orbit_dragging:
 			camera_yaw -= event.relative.x * 0.008
@@ -933,7 +1028,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		hold_timer.start()
 		return
 	var selected := cell_at(event.position)
-	if board.has_bridge_gap and selected == state[1] and board.tiles[selected] != "H" and selected - player_positions[active_player_index] in Board.DIRECTIONS:
+	if board.has_box and board.has_bridge_gap and selected == state[1] and board.tiles[selected] != "H" and selected - player_positions[active_player_index] in Board.DIRECTIONS:
 		plank_press = true
 		plank_press_pos = event.position
 		return
@@ -1096,6 +1191,8 @@ func move(direction: Vector2i, pulling := false) -> void:
 	var pivot := start + (roll_direction + Vector3.DOWN) * 0.5
 	var axis := Vector3.UP.cross(roll_direction).normalized()
 	movement = create_tween()
+	if board.tunnels.get(origin,NO_CELL) == destination:
+		step_height = 0.0
 	if board.tiles[entered] == "U":
 		step_height = 0.0
 		if not is_equal_approx(machinery.U.position.y,point(origin).y):
@@ -1104,6 +1201,14 @@ func move(direction: Vector2i, pulling := false) -> void:
 		var basis := Basis(axis, PI * 0.5 * phase)
 		actor.transform = Transform3D(basis, pivot + basis * (start - pivot) + Vector3.UP * step_height * phase)
 	, 0.0, 1.0, CUBE_ROLL_TIME)
+	if board.tunnels.get(origin,NO_CELL) == destination:
+		var clearance := 0.25 if split_active else 0.5
+		movement.tween_property(actor,"position",point(destination)+Vector3.UP*clearance,CUBE_ROLL_TIME)
+	if board.broken.has(origin) and fragile_decks.has(origin):
+		var deck: Node3D = fragile_decks[origin]
+		fragile_decks.erase(origin)
+		movement.parallel().tween_property(deck,"position:y",deck.position.y-0.8,0.2)
+		movement.tween_callback(deck.queue_free)
 	if board.links.has(entered):
 		var clearance := 0.25 if split_active else 0.5
 		var launch := point(entered) + Vector3.UP * clearance
@@ -1142,6 +1247,12 @@ func on_landed() -> void:
 	var both_at_exit := not split_active or player_positions[0] == board.exit and player_positions[1] == board.exit
 	if cell == board.exit and both_at_exit:
 		finished = true
+		var next_level := stage.create_tween()
+		next_level.tween_interval(0.85)
+		next_level.finished.connect(func() -> void:
+			if finished and is_instance_valid(stage):
+				advance()
+		)
 	else:
 		state = make_player_state(active_player_index)
 		update_objects()
