@@ -8,6 +8,7 @@ uniform vec3 bottom_color : source_color = vec3(0.38, 0.43, 0.55);
 uniform bool stars = false;
 uniform bool cloud_sea = false;
 uniform bool sun_disc = false;
+uniform bool moon_disc = false;
 
 float hash21(vec2 point) {
 	return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
@@ -53,5 +54,14 @@ void fragment() {
 		offset.x *= VIEWPORT_SIZE.x / VIEWPORT_SIZE.y;
 		float r = length(offset);
 		ALBEDO += vec3(0.68,0.38,0.16)*(0.6*(1.0-smoothstep(0.034,0.036,r))+0.55*exp(-9.0*r));
+	}
+	if (moon_disc) {
+		vec2 offset = uv - vec2(0.25, 0.27);
+		offset.x *= VIEWPORT_SIZE.x / VIEWPORT_SIZE.y;
+		float disc = 1.0 - smoothstep(0.028, 0.031, length(offset));
+		float shadow = 1.0 - smoothstep(0.026, 0.029, length(offset - vec2(0.014, -0.006)));
+		float crescent = disc * shadow;
+		float halo = exp(-length(offset) * 24.0) * 0.12;
+		ALBEDO += vec3(0.76, 0.78, 0.91) * crescent + vec3(0.46, 0.52, 0.72) * halo;
 	}
 }

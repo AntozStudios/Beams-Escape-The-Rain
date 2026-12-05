@@ -63,47 +63,12 @@ func build(board) -> void:
 		var gate: Vector2i = board.tiles.find_key("G")
 		Kit.place(self, Kit.Piece.STONE_ARCH, Vector3(gate.x, 1.8 * 0.78, gate.y), Vector3(0.78, 0.78, 0.78), Vector3(0, PI / 2, 0))
 	# The banks and planting reuse Eden 1's animated grass, flowers, and tree shaders.
-	plant_banks(board)
 	if song_garden not in ["grove","stones","fern","window"]:
 		orchard_tree(-0.45, 3.15, -0.18, 1.05)
 		orchard_tree(7.46, 4.25, -0.18, 0.92)
 
 	add_landmark(song_garden, board)
-
-func plant_banks(board) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = song_garden.hash()
-	var grass: Array[Transform3D] = []
-	var daisies: Array[Transform3D] = []
-	var coral: Array[Transform3D] = []
-	for bank in [Vector2(-0.42, 3.58), Vector2(4.52, 7.92)]:
-		for column in range(40):
-			for row in range(59):
-				var x: float = lerpf(bank.x, bank.y, (column + rng.randf()) / 40.0)
-				var z: float = -1.12 + (row + rng.randf()) * 6.24 / 59.0
-				if board.tiles.has(Vector2i(roundi(x), roundi(z))):
-					continue
-				if song_garden == "fern" and Vector2(x-2.1,z-2.95).length() < 1.65:
-					continue
-				if song_garden == "shelter" and absf(z-4.35) < 0.55 and x < 3.6:
-					continue
-				if song_garden in ["pool","well","stones"] and Vector2((x-1.6)/1.8,(z-3.85)/0.94).length() < 1:
-					continue
-				var at := Vector3(x, -0.18, z)
-				var wave := sin(x * 1.6 + z * 0.84) * cos(z * 1.12)
-				var height := rng.randf_range(0.61, 0.89) + wave * 0.17
-				if absf(x - 4.0) < 0.82:
-					height *= 1.35
-				var basis := Basis(Vector3.UP, rng.randf_range(-PI, PI)).scaled(Vector3(0.68, height, 0.68))
-				grass.append(Transform3D(basis, at))
-				if wave > 0.30 and rng.randf() < 0.026:
-					var blooms := daisies if x < 4.0 else coral
-					blooms.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)), at))
-	var blades: Mesh = preload("res://art/models/coastal_grass.obj").duplicate()
-	blades.surface_set_material(0, meadow_blade_material)
-	plant_batch(blades, grass)
-	plant_batch(flower_mesh(Color(PLANTING[song_garden][2])), daisies)
-	plant_batch(flower_mesh(Color("#e79a89")), coral)
+	plant_banks(board, song_garden.hash(), 4.0, Color(palette[2]))
 
 func add_landmark(kind: String, board) -> void:
 	match kind:
@@ -153,12 +118,14 @@ func add_landmark(kind: String, board) -> void:
 		"pool":
 			var pond := tapered(Vector3(1.6,-0.14,3.85),1.0,1.0,0.10,40,STONE)
 			pond.scale = Vector3(1.65,1,0.83)
+			clear_grass(pond.position, Vector2(1.8, 0.94))
 			var water := tapered(Vector3(1.6,-0.08,3.85),1.0,1.0,0.025,40,Color("#76b2ac"))
 			water.scale = Vector3(1.56,1,0.75)
 			for i in 5:
 				tapered(Vector3(0.7+i*0.23,-0.052,3.68+0.15*sin(i)),0.105,0.105,0.017,11,LEAF)
 		"well":
 			var base := Vector3(1.0, -0.05, 4.15)
+			shrine_footprint = Rect2(Vector2(base.x, base.z) - Vector2(1.08, 0.85), Vector2(2.16, 1.7))
 			Kit.place(self, Kit.Piece.SPRING_SHRINE, base)
 			Kit.place(self, Kit.Piece.GARDEN_WELL_WATER, base)
 			for i in 5:
@@ -169,6 +136,7 @@ func add_landmark(kind: String, board) -> void:
 			for i in 7:
 				var pos := Vector3(0.12 + i * 0.49, -0.09, 3.82 + 0.36 * sin(i))
 				var pebble := Kit.place(self, Kit.Piece.MEADOW_ROCK, pos, Vector3(0.61,0.51,0.72), Vector3(0,i,0))
+				clear_grass(pos, Vector2.ONE * 0.34)
 				var river_stone := StandardMaterial3D.new()
 				river_stone.albedo_color = Color("#c5bca8").lerp(Color("#899a9e"),float(i%3)*0.33)
 				river_stone.roughness = 0.58
@@ -178,6 +146,7 @@ func add_landmark(kind: String, board) -> void:
 			for i in 5:
 				var puddle := tapered(Vector3(0.5+i*0.64,-0.14,4.35+0.23*sin(i)),0.38,0.38,0.035,18,Color("#849ea9"))
 				puddle.scale.z = 0.55
+				clear_grass(puddle.position, Vector2(0.46, 0.29))
 			Kit.place(self, Kit.Piece.PAVILION, Vector3(1.0,-0.18,0.45), Vector3.ONE*0.68)
 		"apple":
 			var trunk := Vector3(5.9,-0.18,0.3)
@@ -216,3 +185,4 @@ func add_landmark(kind: String, board) -> void:
 				fern.position = at
 				fern.rotation.y = angle
 				fern.scale = Vector3.ONE*(0.68+0.035*i)
+				clear_grass(at, Vector2.ONE * 0.38 * fern.scale.x)

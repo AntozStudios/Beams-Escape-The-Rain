@@ -215,6 +215,7 @@ func load_level(world: int, level: int) -> void:
 	backdrop_material.set_shader_parameter("stars", motif in ["orbit", "well", "sleep"])
 	backdrop_material.set_shader_parameter("cloud_sea", motif in ["window", "shelter"])
 	backdrop_material.set_shader_parameter("sun_disc", motif in ["sunset", "arch"])
+	backdrop_material.set_shader_parameter("moon_disc", entry.get("moon", false))
 	sun.light_color = Color("#ffc483") if motif in ["sunset", "arch", "apple"] else Color("#fff1d2")
 	if garden:
 		var courtyard: Node3D

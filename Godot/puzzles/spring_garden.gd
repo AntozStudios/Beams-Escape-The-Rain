@@ -46,6 +46,9 @@ func tapered(at: Vector3, bottom: float, top: float, height: float, sides: int, 
 	mesh.height = height
 	return solid(mesh, at, color)
 
+var shrine_footprint := Rect2()
+var banks: Array[Rect2] = []
+var grass_clearings: Array[Rect2] = []
 var tree_sites: Array[Vector2i] = []
 var reserved_ground: Array[Rect2] = []
 
@@ -60,6 +63,7 @@ func meadow_cap(board, center: Vector3, size: Vector3) -> void:
 	cap.position = center
 	add_child(cap)
 	var bank := Rect2(Vector2(center.x-size.x/2, center.z-size.z/2), Vector2(size.x,size.z))
+	banks.append(bank)
 	for x in range(ceili(bank.position.x+0.5), floori(bank.end.x-0.5)+1):
 		for z in range(ceili(bank.position.y+0.5), floori(bank.end.y-0.5)+1):
 			var cell := Vector2i(x,z)
@@ -176,43 +180,64 @@ func build(board) -> void:
 		block(Vector3(3.12,-0.465,z),Vector3(0.20,0.013,0.035),Color("#8ad8bf"))
 	for entry in [[5.5,-0.6,1.13]]:
 		orchard_tree(entry[0],entry[1],-0.18,entry[2])
+	shrine_footprint = reserved_ground[0].grow(0.13)
 	plant_banks(board)
 	var note: Vector2i = board.tiles.find_key("X")
 	block(Vector3(note.x+0.24,0.035,note.y),Vector3(0.28,0.055,0.20),Color("#fff5d5"))
 
 # Jitter a fine grid so the meadow closes over the soil without dense piles
 # of overlapping roots. The same seed preserves the planting across resets.
-func plant_banks(board) -> void:
+func plant_banks(board, planting_seed := 8714, river_x := 3.0, petals := Color("#fff1cc")) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 8714
+	rng.seed = planting_seed
 	var grass: Array[Transform3D] = []
 	var daisies: Array[Transform3D] = []
 	var coral: Array[Transform3D] = []
-	for bank_x in [1.0, 5.0]:
-		for column in range(35):
-			for row in range(67):
-				var x: float = bank_x - 1.59 + (column + rng.randf()) * 3.18 / 35
-				var z := -1.12 + (row + rng.randf()) * 6.24 / 67
-				var overlaps_shrine := absf(x - 3.0) < 1.08 and z > -1.75 and z < -0.05
-				if overlaps_shrine:
-					continue
-				if board.tiles.has(Vector2i(roundi(x),roundi(z))):
+	for bank in banks:
+		var columns := ceili(bank.size.x / 0.093)
+		var rows := ceili(bank.size.y / 0.093)
+		for column in columns:
+			for row in rows:
+				var x := bank.position.x + (column + rng.randf_range(0.2, 0.8)) * bank.size.x / columns
+				var z := bank.position.y + (row + rng.randf_range(0.2, 0.8)) * bank.size.y / rows
+				var root := Vector2(x, z)
+				if ground_blocked(board, root):
 					continue
 				var at := Vector3(x,-0.18,z)
 				var wave := sin(x*1.6 + z*0.84) * cos(z*1.12)
 				var height := rng.randf_range(0.61,0.89) + wave*0.17
-				if absf(x-3.0) < 0.78:
+				if absf(x-river_x) < 0.8:
 					height *= 1.35
 				var basis := Basis(Vector3.UP,rng.randf_range(-PI,PI)).scaled(Vector3(0.68,height,0.68))
 				grass.append(Transform3D(basis,at))
 				if wave > 0.30 and rng.randf() < 0.026:
-					var flowers := daisies if x < 3.0 else coral
+					var flowers := daisies if x < river_x else coral
 					flowers.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)),at))
 	var blades: Mesh = preload("res://art/models/coastal_grass.obj").duplicate()
 	blades.surface_set_material(0, meadow_blade_material)
 	plant_batch(blades,grass)
-	plant_batch(flower_mesh(Color("#fff1cc")),daisies)
+	plant_batch(flower_mesh(petals),daisies)
 	plant_batch(flower_mesh(Color("#e79a89")),coral)
+
+# Elliptical footprints follow the placed objects, leaving grass between them.
+func clear_grass(at: Vector3, radii: Vector2) -> void:
+	grass_clearings.append(Rect2(Vector2(at.x, at.z) - radii, radii * 2.0))
+
+func ground_blocked(board, root: Vector2) -> bool:
+	var cell := Vector2i(root.round())
+	if board.tiles.has(cell):
+		if board.heights[cell] < 1.0:
+			return true
+		# Raised slabs leave open ground between their support columns.
+		for side: Vector2i in board.DIRECTIONS:
+			if board.heights.get(cell + side, -1.0) >= board.heights[cell]:
+				continue
+			if root.distance_to(Vector2(cell) + Vector2(side) * 0.37) < 0.13:
+				return true
+	for area in grass_clearings:
+		if ((root - area.get_center()) / area.size).length_squared() < 0.25:
+			return true
+	return shrine_footprint.has_point(root)
 
 func flower_mesh(petals: Color) -> Mesh:
 	var flower: Mesh = preload("res://art/models/coastal_daisy.obj").duplicate()
