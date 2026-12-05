@@ -379,14 +379,15 @@ func load_level(world: int, level: int) -> void:
 		if level_index == 0:
 			courtyard = preload("res://puzzles/spring_garden.gd").new()
 		else:
-			for cell: Vector2i in board.tiles:
-				if cell.x == 4 and board.tiles[cell] == ".":
-					continue
-				draw_tile(cell, level_stone(theme), level_accent(theme))
 			courtyard = preload("res://puzzles/eden2_garden.gd").new()
 		stage.add_child(courtyard)
-		courtyard.song_garden = entry.landmark
+		courtyard.song_garden = entry.get("landscape",entry.landmark)
 		courtyard.build(board)
+		if level_index > 0:
+			for cell: Vector2i in board.tiles:
+				if board.tiles[cell] == "." and courtyard.timber_crossing(cell):
+					continue
+				draw_tile(cell,level_stone(theme),level_accent(theme))
 	else:
 		for cell in board.tiles:
 			draw_tile(cell, level_stone(theme), level_accent(theme))

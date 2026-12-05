@@ -59,7 +59,7 @@ func meadow_cap(board, center: Vector3, size: Vector3) -> void:
 	var material := MeadowMaterials.make_ground_material(MEADOW_TEXTURE, meadow_blade_material, Vector2(size.x / 2.4, size.z / 2.4))
 	var cap := MeshInstance3D.new()
 	cap.mesh = mesh
-	material.set_shader_parameter("continuous", song_garden == "orbit")
+	material.set_shader_parameter("continuous", true)
 	cap.material_override = material
 	cap.position = center
 	add_child(cap)
@@ -90,7 +90,7 @@ func orchard_tree(x: float, z: float, ground: float, scale_factor: float) -> Nod
 	tree_sites.remove_at(nearest)
 	var model: PackedScene = load("res://art/quaternius_trees/CommonTree_1.gltf")
 	var tree := model.instantiate() as Node3D
-	tree.position = Vector3(site.x,ground+0.09*scale_factor,site.y)
+	tree.position = Vector3(site.x,ground + ground_height(Vector2(site)) + 0.18 + 0.09*scale_factor,site.y)
 	var model_scale := 0.36*scale_factor
 	tree.scale = Vector3.ONE*model_scale
 	apply_wind(tree)
@@ -144,7 +144,7 @@ func grass_pose(at: Vector3, wave: float, river_x: float, rng: RandomNumberGener
 
 var mountains: Node3D
 
-func build_back_mountains(board) -> void:
+func build_back_mountains(board, flowing := true, autumn := 0.5) -> void:
 	mountains = Node3D.new()
 	add_child(mountains)
 	var cliffs := MeshInstance3D.new()
@@ -165,11 +165,13 @@ func build_back_mountains(board) -> void:
 			for i in branch.mesh.get_surface_count():
 				var leaves := branch.get_surface_override_material(i) as ShaderMaterial
 				if leaves:
-					leaves.set_shader_parameter("autumn", 0.5 + 0.48*sin(float(site[0])*3.1))
+					leaves.set_shader_parameter("autumn", clampf(autumn + 0.35*sin(float(site[0])*3.1),0.0,1.0))
 		mountains.add_child(tree)
 	# Cross sections in downstream order: z, elevation, half-width, lateral bend.
 	var profile := [[-5.16,2.78,0.42,0],[-3.89,2.75,0.6,-0.08],[-3.68,2.59,0.66,-0.08],[-3.52,1.16,0.76,-0.04],[-3.12,1.13,0.51,0.14],[-2.79,1.12,0.63,0.19],[-2.58,0.93,0.69,0.17],[-2.35,-0.39,0.82,0],
 		[-1.15,-0.39,0.37,0],[5.18,-0.39,0.37,0],[5.82,-0.43,0.42,0],[6.12,-0.73,0.44,0],[6.34,-3.4,0.49,0]]
+	if not flowing:
+		return
 	var join := 7
 	watercourse(mountains, profile, 0, join)
 	watercourse(self, profile, join, profile.size()-1)
@@ -319,12 +321,24 @@ func build(board) -> void:
 	for entry in [[6.0,-0.6,1.0]]:
 		orchard_tree(entry[0],entry[1],-0.18,entry[2])
 	shrine_footprint = reserved_ground[0].grow(0.13)
+	# A small fern bed follows the damp side of the spring shrine.
+	for site in [Vector3(2.1,-0.18,-1.02), Vector3(1.84,-0.18,-0.78), Vector3(1.66,-0.18,-1.08)]:
+		var fern := MeshInstance3D.new()
+		fern.mesh = preload("res://art/models/eden_fern.obj")
+		fern.position = site
+		fern.scale = Vector3.ONE*0.52
+		fern.rotation.y = site.x*3.0
+		add_child(fern)
+		clear_grass(site,Vector2.ONE*0.19)
 	plant_banks(board)
 	var note: Vector2i = board.tiles.find_key("X")
 	block(Vector3(note.x+0.24,0.035,note.y),Vector3(0.28,0.055,0.20),Color("#fff5d5"))
 
 # Jitter a fine grid so the meadow closes over the soil without dense piles
 # of overlapping roots. The same seed preserves the planting across resets.
+func ground_height(_at: Vector2) -> float:
+	return -0.18
+
 func plant_banks(board, planting_seed := 8714, river_x := 3.0, petals := Color("#fff1cc")) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = planting_seed
@@ -341,7 +355,7 @@ func plant_banks(board, planting_seed := 8714, river_x := 3.0, petals := Color("
 				var root := Vector2(x, z)
 				if ground_blocked(board, root):
 					continue
-				var at := Vector3(x,-0.18,z)
+				var at := Vector3(x,ground_height(root),z)
 				var wave := meadow_wave(at)
 				grass.append(grass_pose(at,wave,river_x,rng))
 				if wave > 0.30 and rng.randf() < 0.026:

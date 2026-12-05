@@ -1,9 +1,11 @@
-extends "res://puzzles/spring_garden.gd"
+extends "res://puzzles/eden_shore.gd"
 
 const MEADOW_WIND := preload("res://puzzles/spring_meadow.gdshader")
 
 # Soil, blade tips and flowers carry the motif across both banks.
 const PLANTING := {
+	"wind": ["779460","d2d49a","f6efc8"], "mirror": ["425774","889cbd","dfdffa"],
+	"stars": ["3b4862","899a95","fff2bd"],
 	"dew": ["68937b","b4d9ac","e3f6ef"], "moss": ["405b42","81a454","dfd79c"],
 	"call": ["6b794e","bad17c","ffd890"], "sunset": ["575742","c18b51","ffd681"],
 	"sleep": ["233f44","567b69","a7aac3"], "brook": ["395f58","81aa88","c7dec6"],
@@ -13,6 +15,38 @@ const PLANTING := {
 	"window": ["728982","b7c8b3","ece6fa"], "fern": ["325b43","70a26a","d6c68f"],
 	"well": ["263c52","596e86","cfcae6"], "arch": ["595c4e","aa985d","f6d29b"]
 }
+
+# Only the brook and the sluice occupy the mountain watershed.
+const VALLEYS := {
+	"brook": [Vector3(0.12,0.42,0.85),Vector3(0.82,0.15,0.09),1.24,0.22],
+	"sluice": [Vector3(0.35,0.09,0.72),Vector3(0.56,0.12,0.82),0.98,0.34],
+}
+
+func timber_crossing(cell: Vector2i) -> bool:
+	return cell.x == 4 if VALLEYS.has(song_garden) else wet(cell)
+
+func shape_valley(board) -> void:
+	var profile: Array = VALLEYS[song_garden]
+	var rock := preload("res://puzzles/spring_garden.gd").new()
+	add_child(rock)
+	rock.position.x = 1.05 # Align the authored riverbed with the bridge column.
+	rock.meadow_blade_material = meadow_blade_material
+	rock.song_garden = song_garden
+	var band_depth := 6.35/3.0
+	for band in 3:
+		var z := -1.175 + (band+0.5)*band_depth
+		for side in 2:
+			var margin: float = profile[side][band]
+			var left := -0.68-margin if side == 0 else 4.43
+			var right := 3.67 if side == 0 else 7.93+margin
+			var at := Vector3((left+right)*0.5,-0.55,z)
+			block(at,Vector3(right-left,0.62,band_depth),STONE)
+			meadow_cap(board,Vector3(at.x,-0.22,z),Vector3(right-left,0.08,band_depth))
+			rock.banks.append(Rect2(left-rock.position.x,z-band_depth/2,right-left,band_depth))
+	rock.build_back_mountains(board,true,profile[3])
+	# Scale the ridge about the exact point where the high cascade joins the brook.
+	rock.mountains.scale.y = profile[2]
+	rock.mountains.position.y = -0.39*(1.0-rock.mountains.scale.y)
 
 func build(board) -> void:
 	var palette: Array = PLANTING[song_garden]
@@ -30,31 +64,13 @@ func build(board) -> void:
 		"call":
 			reserved_ground.append(Rect2(2.5,4,0.9,0.45))
 			reserved_ground.append(Rect2(4.63,4,0.9,0.45))
-	# Keep Eden's raised soil banks, warm stone, grass cap, and open water channel.
-	block(Vector3(3.5, -1.02, 2), Vector3(9.0, 0.38, 7.0), SHADE)
-	block(Vector3(1.55, -0.55, 2), Vector3(4.45, 0.62, 6.35), STONE)
-	meadow_cap(board, Vector3(1.55, -0.22, 2), Vector3(4.45, 0.08, 6.35))
-	block(Vector3(6.18, -0.55, 2), Vector3(3.50, 0.62, 6.35), STONE)
-	meadow_cap(board, Vector3(6.18, -0.22, 2), Vector3(3.50, 0.08, 6.35))
-	var stream := Kit.place(self, Kit.Piece.GARDEN_STREAM, Vector3(4.05, -0.56, 2))
-	if song_garden != "pool":
-		apply_water_animation(stream)
-	var waterfall := Kit.place(self, Kit.Piece.GARDEN_WATERFALL, Vector3(4.05, -0.49, 5.08))
-	waterfall.visible = song_garden != "pool"
-	if waterfall.visible:
-		apply_water_animation(waterfall, true)
-	# The stream empties into a shallow stone basin at the south edge.
-	block(Vector3(4.05, -0.65, 5.02), Vector3(0.70, 0.34, 0.10), SHADE)
-	block(Vector3(4.05, -0.79, 5.20), Vector3(1.12, 0.10, 0.42), SHADE)
-	var pool_water := Kit.place(self, Kit.Piece.GARDEN_POOL_WATER, Vector3(4.05, -0.735, 5.20))
-	if song_garden != "pool":
-		apply_water_animation(pool_water)
-	block(Vector3(4.05, -0.71, 5.43), Vector3(1.42, 0.25, 0.12), TRIM)
-	for x in [3.40, 4.70]:
-		block(Vector3(x, -0.71, 5.18), Vector3(0.12, 0.25, 0.48), TRIM)
+	if VALLEYS.has(song_garden):
+		shape_valley(board)
+	else:
+		build_shore(board)
 	# Every playable tile crossing the stream receives a real timber footbridge.
 	for cell: Vector2i in board.tiles:
-		if cell.x != 4 or board.tiles[cell] == "H":
+		if not timber_crossing(cell) or board.tiles[cell] == "H":
 			continue
 		var at := Vector3(cell.x, board.heights[cell], cell.y)
 		Kit.place_on_surface(self, Kit.Piece.TIMBER_BRIDGE, at, Vector3.ONE, Vector3(0, PI / 2, 0))
@@ -63,9 +79,14 @@ func build(board) -> void:
 		var gate: Vector2i = board.tiles.find_key("G")
 		Kit.place(self, Kit.Piece.STONE_ARCH, Vector3(gate.x, 1.8 * 0.78, gate.y), Vector3(0.78, 0.78, 0.78), Vector3(0, PI / 2, 0))
 	# The banks and planting reuse Eden 1's animated grass, flowers, and tree shaders.
-	if song_garden not in ["grove","stones","fern","window"]:
-		orchard_tree(-0.45, 3.15, -0.18, 1.05)
-		orchard_tree(7.46, 4.25, -0.18, 0.92)
+	match song_garden:
+		"dew","well","shelter","brook":
+			orchard_tree(-0.2,3.8,-0.18,0.89)
+		"moss","arch","call","sluice":
+			orchard_tree(7.5,-1.0,-0.18,0.72)
+		"apple":
+			for site in [Vector2(-1,1),Vector2(-1,3),Vector2(3,-1)]:
+				orchard_tree(site.x,site.y,-0.18,0.72)
 
 	add_landmark(song_garden, board)
 	plant_banks(board, song_garden.hash(), 4.0, Color(palette[2]))
@@ -80,6 +101,7 @@ func add_landmark(kind: String, board) -> void:
 					continue
 				for stem in 3:
 					var root := Vector3(x + stem*0.052,-0.18,z)
+					if kind == "dew" and not ground.has(Vector2i(roundi(root.x),roundi(root.z))): continue
 					var h := 0.41 + 0.09*sin(i+stem)
 					tapered(root+Vector3.UP*h/2,0.022,0.009,h,5,LEAF)
 					if kind == "dew":
@@ -177,7 +199,7 @@ func add_landmark(kind: String, board) -> void:
 				var angle := float(i)*0.55
 				var radius := 0.12 + i*0.063
 				var at := Vector3(2.1+cos(angle)*radius,-0.07,2.95+sin(angle)*radius)
-				if board.tiles.has(Vector2i(roundi(at.x), roundi(at.z))):
+				if not ground.has(Vector2i(roundi(at.x), roundi(at.z))) or board.tiles.has(Vector2i(roundi(at.x), roundi(at.z))):
 					continue
 				var fern := MeshInstance3D.new()
 				fern.mesh = preload("res://art/models/eden_fern.obj")
@@ -186,3 +208,30 @@ func add_landmark(kind: String, board) -> void:
 				fern.rotation.y = angle
 				fern.scale = Vector3.ONE*(0.68+0.035*i)
 				clear_grass(at, Vector2.ONE * 0.38 * fern.scale.x)
+
+		"wind":
+			# Brass wind chimes on the upper bank mark the direction of the fan.
+			for i in 3:
+				var at := Vector3(5.1+i*0.94,-0.18,4.35-i*0.42)
+				block(at+Vector3.UP*0.48,Vector3(0.09,0.96,0.09),SHADE)
+				block(at+Vector3.UP*0.94,Vector3(0.60,0.07,0.09),TRIM)
+				for bell in 3:
+					var height := 0.20+0.08*bell
+					tapered(at+Vector3((bell-1)*0.16,0.89-height*0.5,0),0.036,0.036,height,8,Color("#cba557"))
+		"mirror":
+			# Paired pools echo the two portal rings.
+			for x in [2.4,5.7]:
+				var at := Vector3(x,-0.15,4.36)
+				tapered(at,0.70,0.65,0.12,24,SHADE)
+				tapered(at+Vector3.UP*0.071,0.60,0.60,0.018,24,Color("#838eaf"))
+				clear_grass(at,Vector2.ONE*0.73)
+				orchard_tree(x,4.92,-0.18,0.62)
+		"stars":
+			# A broken arc of standing stones frames the night sky.
+			for i in 5:
+				var angle := PI*(0.14+i*0.18)
+				var at := Vector3(1.42+1.35*cos(angle),-0.18,3.54+sin(angle))
+				var height := 0.38+0.55*sin(angle)
+				tapered(at+Vector3.UP*height/2,0.18,0.095,height,5,SHADE)
+				tapered(at+Vector3.UP*(height+0.03),0.093,0.033,0.06,5,Color("#e2cd95"))
+				clear_grass(at,Vector2.ONE*0.21)
