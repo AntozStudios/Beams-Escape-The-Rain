@@ -168,8 +168,11 @@ func build_back_mountains(board) -> void:
 					leaves.set_shader_parameter("autumn", 0.5 + 0.48*sin(float(site[0])*3.1))
 		mountains.add_child(tree)
 	# Cross sections in downstream order: z, elevation, half-width, lateral bend.
-	watercourse(mountains, [[-5.16,2.78,0.42,0],[-3.89,2.75,0.6,-0.08],[-3.68,2.59,0.66,-0.08],[-3.52,1.16,0.76,-0.04],[-3.12,1.13,0.51,0.14],[-2.79,1.12,0.63,0.19],[-2.58,0.93,0.69,0.17],[-2.35,-0.39,0.82,0]])
-	watercourse(self, [[-2.35,-0.39,0.82,0],[-1.15,-0.39,0.37,0],[5.18,-0.39,0.37,0],[5.82,-0.43,0.42,0],[6.12,-0.73,0.44,0],[6.34,-3.4,0.49,0]])
+	var profile := [[-5.16,2.78,0.42,0],[-3.89,2.75,0.6,-0.08],[-3.68,2.59,0.66,-0.08],[-3.52,1.16,0.76,-0.04],[-3.12,1.13,0.51,0.14],[-2.79,1.12,0.63,0.19],[-2.58,0.93,0.69,0.17],[-2.35,-0.39,0.82,0],
+		[-1.15,-0.39,0.37,0],[5.18,-0.39,0.37,0],[5.82,-0.43,0.42,0],[6.12,-0.73,0.44,0],[6.34,-3.4,0.49,0]]
+	var join := 7
+	watercourse(mountains, profile, 0, join)
+	watercourse(self, profile, join, profile.size()-1)
 
 # Plant only on the flat turf faces of the authored cliff meshes.
 func dress_ledges(cliff: MeshInstance3D, board) -> void:
@@ -223,25 +226,45 @@ func _process(_delta: float) -> void:
 		if view:
 			mountains.visible = view.global_transform.basis.z.z > -0.28
 
-func watercourse(parent: Node3D, sections: Array) -> void:
+# Both meshes share the same cross section and flow distance at the mountain foot.
+func watercourse(parent: Node3D, sections: Array, first: int, last: int) -> void:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var centers := PackedVector3Array()
+	for row in sections:
+		centers.append(Vector3(3.0+row[3],row[1],row[0]))
 	var distance := 0.0
-	var previous := Vector3.ZERO
-	for i in sections.size():
-		var row: Array = sections[i]
-		var center := Vector3(3.0+row[3],row[1],row[0])
-		if i > 0:
-			distance += center.distance_to(previous)
-		previous = center
-		for j in 25:
-			var u := j / 24.0
-			mesh.set_uv(Vector2(u,distance))
-			mesh.add_vertex(center + Vector3((2*u-1)*row[2],0,0.04*sin(j*1.7)+0.09*sin(PI*u)))
-			if i > 0 and j > 0:
-				var k := i*25+j
-				for index in [k-26,k-25,k,k-26,k,k-1]:
-					mesh.add_index(index)
+	const DEPTH := 0.22
+	const SAMPLES := 25
+	const RING := SAMPLES * 2 + 2
+	for i in range(last+1):
+		var center := centers[i]
+		var incoming := center - centers[maxi(0,i-1)]
+		distance += incoming.length()
+		if i < first:
+			continue
+		var outgoing := centers[mini(i+1,centers.size()-1)] - center
+		incoming.x = 0.0
+		outgoing.x = 0.0
+		var tangent := (incoming.normalized()+outgoing.normalized()).normalized()
+		var inward := Vector3(0,-tangent.z,tangent.y) * DEPTH
+		# Top strip, then a second strip wrapping the sides and underside.
+		for j in RING:
+			var lower := j >= SAMPLES
+			var edge := j == SAMPLES or j == RING-1
+			var column := clampi(j-SAMPLES-1,0,SAMPLES-1) if lower else j
+			var u := float(column)/(SAMPLES-1)
+			var point := center + Vector3((2*u-1)*sections[i][2],0,0.04*sin(column*1.7)+0.09*sin(PI*u))
+			mesh.set_uv(Vector2(u if not edge else (-0.25 if column == 0 else 1.25),distance))
+			mesh.add_vertex(point + (inward if lower and not edge else Vector3.ZERO))
+			if i == first or j == 0 or j == SAMPLES:
+				continue
+			var k := (i-first)*RING+j
+			var face := [k-RING-1,k-RING,k,k-RING-1,k,k-1]
+			if lower:
+				face.reverse()
+			for index in face:
+				mesh.add_index(index)
 	mesh.generate_normals()
 	var flow := ShaderMaterial.new()
 	flow.shader = preload("res://puzzles/eden_cascade.gdshader")

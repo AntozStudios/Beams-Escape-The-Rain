@@ -50,13 +50,21 @@ const NO_CELL := Vector2i(-1, -1)
 var hover_ring := MeshInstance3D.new()
 var context_option: PanelContainer
 var level_menu := MenuButton.new()
+var settings_panel: PanelContainer
+var music_setting: HSlider
+var sound_setting: HSlider
+var sound_effect_gain_db := 0.0
 var music := AudioStreamPlayer.new()
+var waterfall_ambience := AudioStreamPlayer.new()
 var finished := false
 
 func _ready() -> void:
 	music.volume_db = -26.0
 	music.finished.connect(music.play)
 	add_child(music)
+	waterfall_ambience.volume_db = -6.0
+	waterfall_ambience.finished.connect(waterfall_ambience.play)
+	add_child(waterfall_ambience)
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	environment.background_mode = Environment.BG_COLOR
@@ -130,6 +138,7 @@ func build_level_menu() -> void:
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
 	overlay.add_child(level_menu)
+	build_settings_menu(overlay)
 	level_menu.text = "Level"
 	level_menu.flat = false
 	level_menu.position = Vector2(14, 14)
@@ -157,6 +166,73 @@ func build_level_menu() -> void:
 		load_level(destination.x, destination.y)
 	)
 
+func build_settings_menu(overlay: CanvasLayer) -> void:
+	var button := Button.new()
+	button.text = "Einstellungen"
+	button.position = Vector2(92, 14)
+	button.custom_minimum_size = Vector2(112, 34)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_stylebox_override("normal", level_menu.get_theme_stylebox("normal"))
+	overlay.add_child(button)
+	settings_panel = PanelContainer.new()
+	settings_panel.position = Vector2(14, 58)
+	settings_panel.custom_minimum_size = Vector2(270, 0)
+	settings_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#304940ee")
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	settings_panel.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	settings_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "Musik und Sound"
+	column.add_child(heading)
+	var music_row := HBoxContainer.new()
+	column.add_child(music_row)
+	var music_label := Label.new()
+	music_label.text = "Musik"
+	music_label.custom_minimum_size.x = 64
+	music_row.add_child(music_label)
+	music_setting = HSlider.new()
+	music_setting.min_value = -40
+	music_setting.max_value = 0
+	music_setting.step = 1
+	music_setting.value = music.volume_db
+	music_setting.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	music_row.add_child(music_setting)
+	music_setting.value_changed.connect(func(value: float): music.volume_db = value)
+	var sound_row := HBoxContainer.new()
+	column.add_child(sound_row)
+	var sound_label := Label.new()
+	sound_label.text = "Soundeffekte"
+	sound_label.custom_minimum_size.x = 88
+	sound_row.add_child(sound_label)
+	sound_setting = HSlider.new()
+	sound_setting.min_value = -30
+	sound_setting.max_value = 0
+	sound_setting.step = 1
+	sound_setting.value = sound_effect_gain_db
+	sound_setting.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sound_row.add_child(sound_setting)
+	sound_setting.value_changed.connect(func(value: float):
+		sound_effect_gain_db = value
+		waterfall_ambience.volume_db = -6.0 + value
+	)
+	var close := Button.new()
+	close.text = "Fertig"
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
+	column.add_child(close)
+	close.pressed.connect(func(): settings_panel.hide())
+	overlay.add_child(settings_panel)
+	button.pressed.connect(func():
+		settings_panel.visible = not settings_panel.visible
+	)
+
 func load_level(world: int, level: int) -> void:
 	if movement != null and movement.is_valid():
 		movement.kill()
@@ -171,6 +247,13 @@ func load_level(world: int, level: int) -> void:
 	var theme: Dictionary = Campaign.WORLDS[world]
 	var entry: Dictionary = theme.levels[level]
 	var track := load("res://audio/%s.wav" % entry.song) as AudioStream
+	if world == 0 and level == 0:
+		var waterfall_track := load("res://audio/waterfall_eden.wav") as AudioStreamWAV
+		waterfall_ambience.stream = waterfall_track
+		waterfall_ambience.stop()
+		waterfall_ambience.play()
+	elif waterfall_ambience.playing:
+		waterfall_ambience.stop()
 	if music.stream != track or not music.playing:
 		music.stream = track
 		music.play()
@@ -662,7 +745,7 @@ func update_split_formation() -> void:
 func play_mechanism_sound(source: Node3D, sound: AudioStream, volume: float) -> void:
 	var player := AudioStreamPlayer3D.new()
 	player.stream = sound
-	player.volume_db = volume
+	player.volume_db = volume + sound_effect_gain_db
 	player.unit_size = 16.0
 	source.add_child(player)
 	player.finished.connect(player.queue_free)
